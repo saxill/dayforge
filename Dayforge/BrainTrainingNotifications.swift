@@ -128,3 +128,47 @@ enum BrainTrainingNotificationScheduler {
         }
     }
 }
+
+/// Lets Dayforge's notifications show while the app is open (iOS hides them otherwise) and
+/// opens the screen a notification points to when it's tapped.
+final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = NotificationRouter()
+    static let openRoute = Notification.Name("dayforge.openRoute")
+
+    /// A route from a notification that launched the app before the UI was listening.
+    private(set) var pendingRoute: String?
+
+    func takePendingRoute() -> String? {
+        defer { pendingRoute = nil }
+        return pendingRoute
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                didReceive response: UNNotificationResponse) async {
+        guard let route = response.notification.request.content.userInfo["dayforgeRoute"] as? String else { return }
+        await MainActor.run {
+            pendingRoute = route
+            NotificationCenter.default.post(name: Self.openRoute, object: route)
+        }
+    }
+}
+
+extension BrainTrainingNotificationScheduler {
+    /// A one-off reminder a few seconds from now, so you can check notifications reach you.
+    static func sendTest(after seconds: TimeInterval = 5) async throws {
+        let content = UNMutableNotificationContent()
+        content.title = "Your Daily drill is ready"
+        content.body = "This is a test. Your real reminder comes at the time you picked."
+        content.sound = .default
+        content.userInfo = ["dayforgeRoute": "brain-training"]
+        try await UNUserNotificationCenter.current().add(UNNotificationRequest(
+            identifier: "dayforge.brain-training.test",
+            content: content,
+            trigger: UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)))
+    }
+}

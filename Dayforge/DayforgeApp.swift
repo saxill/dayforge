@@ -1,7 +1,13 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct DayforgeApp: App {
+    init() {
+        // Set before launch finishes so a tap that opened the app is delivered here.
+        UNUserNotificationCenter.current().delegate = NotificationRouter.shared
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()

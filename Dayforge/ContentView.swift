@@ -74,15 +74,26 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
             app.refreshForToday()
         }
+        .onReceive(NotificationCenter.default.publisher(for: NotificationRouter.openRoute)) { _ in
+            openPendingRoute()
+        }
         .onOpenURL { url in
             guard url.scheme == "dayforge", url.host == "brain-training" else { return }
             tab = .today
             showBrainTraining = true
         }
         .task {
+            openPendingRoute()
             try? await Task.sleep(nanoseconds: 900_000_000)
             withAnimation(.easeOut(duration: 0.35)) { showSplash = false }
         }
+    }
+
+    /// Opens what a tapped notification points to.
+    private func openPendingRoute() {
+        guard NotificationRouter.shared.takePendingRoute() == "brain-training" else { return }
+        tab = .today
+        showBrainTraining = true
     }
 }
 

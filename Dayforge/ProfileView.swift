@@ -9,6 +9,7 @@ struct ProfileView: View {
     @State private var showPairing = false
     @State private var confirmDelete = false
     @State private var deleteError: String?
+    @State private var testReminderSent = false
 
     var body: some View {
         ScrollView {
@@ -341,6 +342,29 @@ struct ProfileView: View {
                 ), displayedComponents: .hourAndMinute)
                 .font(.system(size: 14, design: .rounded))
                 .tint(Theme.blue)
+                .padding(.leading, 28)
+
+                HStack(spacing: 10) {
+                    Button {
+                        Task {
+                            do {
+                                try await BrainTrainingNotificationScheduler.sendTest()
+                                testReminderSent = true
+                            } catch {
+                                testReminderSent = false
+                            }
+                        }
+                    } label: {
+                        Label("Send a test reminder", systemImage: "bell.badge")
+                    }
+                    .buttonStyle(SoftButtonStyle(tint: Theme.blue))
+                    if testReminderSent {
+                        Text("Arrives in 5 s")
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Theme.inkSoft)
+                            .transition(.opacity)
+                    }
+                }
                 .padding(.leading, 28)
             }
 

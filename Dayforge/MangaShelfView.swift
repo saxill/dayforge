@@ -104,7 +104,12 @@ struct MangaShelfView: View {
 
     private var shelfTabs: some View {
         HStack(spacing: 6) {
-            ForEach(ShelfTab.allCases) { item in
+            // The tabs scroll inside whatever width is left. As a plain row they could end up
+            // wider than the screen ("Updates 26" plus two buttons), which widened the whole
+            // Discover page and shifted it left of the AI Brief tab.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(ShelfTab.allCases) { item in
                 Button {
                     tab = item
                 } label: {
@@ -130,8 +135,10 @@ struct MangaShelfView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(item == .updates && !app.updates.isEmpty ? "Updates, \(app.updates.count) new" : item.rawValue)
                 .accessibilityAddTraits(tab == item ? [.isSelected] : [])
+                    }
+                }
             }
-            Spacer(minLength: 0)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             Button {
                 showFilePicker = true
             } label: {

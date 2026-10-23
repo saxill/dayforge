@@ -670,8 +670,11 @@ final class AppState: ObservableObject {
     private func scheduleBrainTrainingNotifications(requestPermission: Bool,
                                                     revertingDailyReminder: Bool = false,
                                                     revertingNudges: Bool = false) {
-        brainNotificationTask?.cancel()
+        // Run one after another: overlapping runs could finish out of order and leave an old
+        // reminder time scheduled after the picker moved on.
+        let previous = brainNotificationTask
         brainNotificationTask = Task { [weak self] in
+            await previous?.value
             guard let self else { return }
             if requestPermission {
                 guard await BrainTrainingNotificationScheduler.requestAuthorization() else {
