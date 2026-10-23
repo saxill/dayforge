@@ -45,6 +45,10 @@ targets:
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_PREVIEWS: YES
+        # AlarmKit only exists on iOS 26 and later; earlier versions fall back to notifications.
+        OTHER_LDFLAGS: ["$(inherited)", "-weak_framework", "AlarmKit"]
+        # Keys the generated Info.plist can't express (merged with the INFOPLIST_KEY_ values above).
+        INFOPLIST_FILE: Config/Dayforge-Info.plist
   DayforgeWidgets:
     type: app-extension
     platform: iOS
@@ -71,3 +75,17 @@ targets:
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1"
         SKIP_INSTALL: YES
+  DayforgeTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: DayforgeTests
+    dependencies:
+      - target: Dayforge
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.omnirush.dayforge.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Dayforge.app/Dayforge
+        BUNDLE_LOADER: $(TEST_HOST)

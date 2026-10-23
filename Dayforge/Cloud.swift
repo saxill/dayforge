@@ -66,13 +66,27 @@ enum CloudClient {
         var history: [DayforgeHistoryEntry]
     }
 
-    private static func send(_ method: String, _ path: String, body: Data? = nil, token: String? = nil) async throws -> Data {
+    private struct BriefPayload: Encodable {
+        var content: String
+        var title: String
+    }
+
+    private struct BriefResponse: Decodable {
+        var brief: DayforgeNewsBrief
+    }
+
+    private static func send(_ method: String,
+                             _ path: String,
+                             body: Data? = nil,
+                             token: String? = nil,
+                             timeout: TimeInterval = 20,
+                             session: URLSession = .shared) async throws -> Data {
         guard var components = URLComponents(string: syncURL), components.host != nil, components.scheme == "https" else {
             throw CloudError(message: "Dayforge sync is not configured correctly.")
         }
         components.path = path
         guard let url = components.url else { throw CloudError(message: "Dayforge sync is unavailable.") }
-        var request = URLRequest(url: url, timeoutInterval: 20)
+        var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = method
         request.httpBody = body
         if body != nil { request.setValue("application/json", forHTTPHeaderField: "content-type") }
@@ -80,7 +94,7 @@ enum CloudClient {
 
         let data: Data
         let response: URLResponse
-        do { (data, response) = try await URLSession.shared.data(for: request) } catch {
+        do { (data, response) = try await session.data(for: request) } catch {
             throw CloudError(message: "Couldn't reach Dayforge sync. Check your connection and try again.")
         }
         guard let http = response as? HTTPURLResponse else { throw CloudError(message: "Unexpected reply from the server.") }
@@ -150,6 +164,25 @@ enum CloudClient {
         _ = try await send("PUT", "/pair/motivation", body: body, token: token)
     }
 
+    /// Requests the only supported source of a live article brief. The app sends the
+    /// existing session token to the worker; the worker owns the NIM credential.
+    static func brief(content: String,
+                      title: String,
+                      token: String? = nil,
+                      session: URLSession = .shared) async throws -> DayforgeNewsBrief {
+        let payload = BriefPayload(content: content, title: title)
+        let body = try JSONEncoder().encode(payload)
+        // NIM can queue a larger publisher article before returning its completion. Keep
+        // this request alive longer than the ordinary sync calls, otherwise the iPhone
+        // reports a generic network failure while the Worker is still waiting on NIM.
+        let data = try await send("POST", "/brief", body: body, token: token, timeout: 120, session: session)
+        do {
+            return try JSONDecoder().decode(BriefResponse.self, from: data).brief
+        } catch {
+            throw CloudError(message: "The AI brief service returned unusable output.")
+        }
+    }
+
     static func sendNudge(message: String, token: String) async throws {
         let body = try JSONSerialization.data(withJSONObject: ["message": message])
         _ = try await send("POST", "/pair/nudge", body: body, token: token)
@@ -170,9 +203,13 @@ struct CloudData: Codable, Equatable {
     var expenses: [Expense]
     var drillBests: [String: Int]
     var drillRounds: Int
+    var dailyTrainingDate: String?
+    var dailyTrainingScore: Int?
+    var dailyTrainingStreak: Int?
     var focusSessionsToday: Int
     var focusMinutesToday: Int
     var focusStreakDays: Int
+    var focusDay: String?
     var library: [String: String]
     var lastRead: [String: Double]
     var sourceLinks: [String: String]
@@ -203,8 +240,10 @@ extension AppState {
     func makeCloudData(savedAt: Date = Date()) -> CloudData {
         CloudData(profile: profile, habits: habits, alarm: alarm, expenses: expenses,
                   drillBests: drillBests, drillRounds: drillRounds,
+                  dailyTrainingDate: dailyTrainingDate, dailyTrainingScore: dailyTrainingScore,
+                  dailyTrainingStreak: dailyTrainingStreak,
                   focusSessionsToday: focusSessionsToday, focusMinutesToday: focusMinutesToday,
-                  focusStreakDays: focusStreakDays,
+                  focusStreakDays: focusStreakDays, focusDay: focusDay,
                   library: library.mapValues(\.rawValue), lastRead: lastRead, sourceLinks: sourceLinks,
                   savedAt: savedAt)
     }
@@ -214,20 +253,28 @@ extension AppState {
         applyingRemote = true
         profile = data.profile
         habits = data.habits
+        let alarmChanged = alarm != data.alarm
         alarm = data.alarm
         persistHabits()
         persistAlarm()
         expenses = data.expenses
         drillBests = data.drillBests
         drillRounds = data.drillRounds
+        dailyTrainingDate = data.dailyTrainingDate ?? dailyTrainingDate
+        dailyTrainingScore = data.dailyTrainingScore ?? dailyTrainingScore
+        dailyTrainingStreak = data.dailyTrainingStreak ?? dailyTrainingStreak
         focusSessionsToday = data.focusSessionsToday
         focusMinutesToday = data.focusMinutesToday
         focusStreakDays = data.focusStreakDays
+        focusDay = data.focusDay
         library = data.library.compactMapValues { LibraryStatus(rawValue: $0) }
         lastRead = data.lastRead
         sourceLinks = data.sourceLinks
         saveLibrary()
+        // A snapshot saved yesterday (here or on another phone) still has yesterday's ticks.
+        refreshForToday()
         publishWidgetData()
+        if alarmChanged { scheduleAlarm(askPermission: false) }
         DispatchQueue.main.async { self.applyingRemote = false }
     }
 

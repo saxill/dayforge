@@ -20,6 +20,7 @@ struct DayforgeWidgetBundle: WidgetBundle {
         HabitsWidget()
         AlarmWidget()
         AIBriefWidget()
+        BrainTrainingWidget()
         FocusLiveActivity()
     }
 }
@@ -215,11 +216,19 @@ struct HabitsProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (HabitsEntry) -> Void) {
-        completion(HabitsEntry(date: Date(), snapshot: HabitsWidgetStore.snapshot))
+        completion(HabitsEntry(date: Date(), snapshot: HabitsWidgetStore.snapshot.asOf(Date())))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<HabitsEntry>) -> Void) {
-        completion(Timeline(entries: [HabitsEntry(date: Date(), snapshot: HabitsWidgetStore.snapshot)], policy: .never))
+        let snapshot = HabitsWidgetStore.snapshot
+        let now = Date()
+        var entries = [HabitsEntry(date: now, snapshot: snapshot.asOf(now))]
+        // A second entry at midnight clears the ticks, so tomorrow never opens on today's checklist.
+        let calendar = Calendar.current
+        if let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) {
+            entries.append(HabitsEntry(date: midnight, snapshot: snapshot.asOf(midnight)))
+        }
+        completion(Timeline(entries: entries, policy: .never))
     }
 }
 
@@ -363,7 +372,10 @@ struct AIBriefProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<AIBriefEntry>) -> Void) {
-        completion(Timeline(entries: [AIBriefEntry(date: Date(), snapshot: AIBriefWidgetStore.snapshot)], policy: .never))
+        // The app owns network refreshes and writes the App Group snapshot. Re-read it
+        // periodically as a safety net, while app-triggered reloads update it immediately.
+        completion(Timeline(entries: [AIBriefEntry(date: Date(), snapshot: AIBriefWidgetStore.snapshot)],
+                            policy: .after(Date().addingTimeInterval(6 * 60 * 60))))
     }
 }
 
@@ -399,16 +411,157 @@ struct AIBriefWidgetView: View {
                 .font(.system(size: family == .systemSmall ? 17 : 20, weight: .bold, design: .rounded))
                 .foregroundStyle(ink)
                 .lineLimit(family == .systemSmall ? 4 : 3)
-            if family == .systemMedium {
+            if family == .systemMedium && !snapshot.summary.isEmpty {
                 Text(snapshot.summary)
                     .font(.system(size: 13, design: .rounded))
                     .foregroundStyle(ink.opacity(0.65))
                     .lineLimit(3)
             }
             Spacer(minLength: 0)
-            Label("Read the brief", systemImage: "arrow.up.right")
-                .font(.system(size: 12, weight: .bold, design: .rounded))
-                .foregroundStyle(clay)
+            if !snapshot.summary.isEmpty {
+                Label("Read the brief", systemImage: "arrow.up.right")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(clay)
+            }
+        }
+    }
+}
+
+// MARK: Brain-training home-screen widget
+
+struct BrainTrainingEntry: TimelineEntry {
+    var date: Date
+    var snapshot: BrainTrainingWidgetSnapshot
+}
+
+struct BrainTrainingProvider: TimelineProvider {
+    func placeholder(in context: Context) -> BrainTrainingEntry {
+        BrainTrainingEntry(date: Date(), snapshot: BrainTrainingWidgetSnapshot(
+            dailyDate: DayforgeDayKey.today,
+            dailyScore: 11,
+            dailyStreak: 3,
+            bestSprint: 28,
+            bestMarathon: 17,
+            rounds: 12
+        ))
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping (BrainTrainingEntry) -> Void) {
+        completion(BrainTrainingEntry(date: Date(), snapshot: context.isPreview ? placeholder(in: context).snapshot : BrainTrainingWidgetStore.snapshot))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<BrainTrainingEntry>) -> Void) {
+        let entry = BrainTrainingEntry(date: Date(), snapshot: BrainTrainingWidgetStore.snapshot)
+        let tomorrow = Calendar.current.startOfDay(for: Date().addingTimeInterval(86_400))
+        completion(Timeline(entries: [entry], policy: .after(tomorrow)))
+    }
+}
+
+struct BrainTrainingWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "DayforgeBrainTraining", provider: BrainTrainingProvider()) { entry in
+            BrainTrainingWidgetView(snapshot: entry.snapshot)
+                .containerBackground(for: .widget) {
+                    ZStack {
+                        deep
+                        LinearGradient(colors: [blue.opacity(0.26), .clear],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing)
+                    }
+                }
+        }
+        .configurationDisplayName("Brain training")
+        .description("Your Daily drill status, streak and best training scores.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+struct BrainTrainingWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    var snapshot: BrainTrainingWidgetSnapshot
+
+    var body: some View {
+        Group {
+            if family == .systemSmall {
+                smallLayout
+            } else {
+                mediumLayout
+            }
+        }
+        .foregroundStyle(.white)
+        .widgetURL(URL(string: "dayforge://brain-training"))
+    }
+
+    private var smallLayout: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            header
+            Spacer(minLength: 2)
+            Text(snapshot.dailyStatus)
+                .font(.system(size: 23, weight: .black, design: .rounded).monospacedDigit())
+                .foregroundStyle(snapshot.playedDailyToday ? .white : Color.white.opacity(0.82))
+                .minimumScaleFactor(0.65)
+                .lineLimit(1)
+            Text(snapshot.playedDailyToday ? "today's score" : "15 mixed problems")
+                .font(.system(size: 11, design: .rounded))
+                .foregroundStyle(Color.white.opacity(0.60))
+            Spacer(minLength: 3)
+            Text("\(snapshot.rounds) rounds")
+                .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
+                .foregroundStyle(Color.white.opacity(0.72))
+        }
+    }
+
+    private var mediumLayout: some View {
+        HStack(alignment: .top, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                header
+                Spacer(minLength: 3)
+                Text(snapshot.dailyStatus)
+                    .font(.system(size: 29, weight: .black, design: .rounded).monospacedDigit())
+                    .foregroundStyle(snapshot.playedDailyToday ? .white : Color.white.opacity(0.82))
+                    .minimumScaleFactor(0.65)
+                    .lineLimit(1)
+                Text(snapshot.playedDailyToday ? "today's score" : "15 mixed problems")
+                    .font(.system(size: 11, design: .rounded))
+                    .foregroundStyle(Color.white.opacity(0.60))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            VStack(alignment: .trailing, spacing: 7) {
+                metric(value: snapshot.bestSprint.map(String.init) ?? "—", label: "sprint best")
+                metric(value: snapshot.bestMarathon.map(String.init) ?? "—", label: "marathon best")
+                Text("\(snapshot.rounds) rounds")
+                    .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(Color.white.opacity(0.65))
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "brain.head.profile")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(yellow)
+            Text("BRAIN TRAINING")
+                .font(.system(size: 10, weight: .heavy, design: .rounded))
+                .tracking(0.8)
+                .foregroundStyle(Color.white.opacity(0.78))
+            Spacer(minLength: 0)
+            if snapshot.currentDailyStreak > 0 {
+                Label("\(snapshot.currentDailyStreak)", systemImage: "flame.fill")
+                    .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(yellow)
+            }
+        }
+    }
+
+    private func metric(value: String, label: String) -> some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            Text(value)
+                .font(.system(size: 17, weight: .heavy, design: .rounded).monospacedDigit())
+                .foregroundStyle(.white)
+            Text(label)
+                .font(.system(size: 9, design: .rounded))
+                .foregroundStyle(Color.white.opacity(0.58))
         }
     }
 }

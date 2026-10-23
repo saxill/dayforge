@@ -26,9 +26,10 @@ struct ProgressBar: View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule().fill(tint.opacity(0.16))
+                // Nothing done shows an empty track, not a dot that reads as progress.
                 Capsule()
                     .fill(tint)
-                    .frame(width: max(height, proxy.size.width * min(max(progress, 0), 1)))
+                    .frame(width: progress > 0 ? max(height, proxy.size.width * min(progress, 1)) : 0)
                     .animation(.easeInOut(duration: 0.3), value: progress)
             }
         }

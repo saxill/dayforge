@@ -7,18 +7,23 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0439F09EBA010963559D42A8 /* DayforgeNews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFF9F32587CA2B68432A235D /* DayforgeNews.swift */; };
 		051A2BABF9C74FF0D382E06F /* FocusActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 049286994051A25202F7B981 /* FocusActivity.swift */; };
 		053A574126865DA199B22DFF /* Profile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75F84F2115B08563A2F37647 /* Profile.swift */; };
 		1C4F2EAFBF83D358E915475C /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A956FD16BA2BA2B281F31EB0 /* ContentView.swift */; };
 		28BCC6C95A813DE235EDA4E6 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E50113C2B7E69DBC857FB8A /* Theme.swift */; };
 		3AD4800437F6F9BB44BCB73D /* AlarmEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F28CC13DDC791AAE5228D95A /* AlarmEditorSheet.swift */; };
+		3D4EBD03BA308B5CA57C1AD3 /* ExpenseHistorySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DE6D435648057AF79FC55E5 /* ExpenseHistorySheet.swift */; };
 		4800BD98C6174B055E480807 /* BudgetSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFEE5F80A7B73F5773796066 /* BudgetSheet.swift */; };
 		4B46EF913F16D5620722893B /* HabitManagerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6883E292A73AB45F4229694 /* HabitManagerSheet.swift */; };
+		54ACBAD4D3A11FB8CC707B80 /* BrainTrainingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68C0B90126C901B160132C8C /* BrainTrainingTests.swift */; };
+		5734292EA4A4D6BBDF6ABB3A /* BrainTrainingNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = E26E242086BEFAA277DCDC9F /* BrainTrainingNotifications.swift */; };
 		58B5DC82895BB6D77BD8C713 /* MangaShelfView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 095DCE397227B7A78D03EC88 /* MangaShelfView.swift */; };
 		5E8629D44517B5AFE0A0E54E /* TodayCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F5CE072D5BAE3ADB700DDD3 /* TodayCards.swift */; };
 		5E918CCBE7E9BD5B9E720A32 /* PulseShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B306799D893C4A383141F478 /* PulseShareSheet.swift */; };
 		6B1E87682FC04B825F20F41A /* Finance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40B77250E3438EC2001A880E /* Finance.swift */; };
 		6B63F39EAE711E283941401C /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DABD1B1195DC47891A39491 /* TodayView.swift */; };
+		6BEF4558212DF0DFF77BEA23 /* DayRolloverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 424FA29BA8D94B160CA11AF6 /* DayRolloverTests.swift */; };
 		6EB69528E1F98631FF487B64 /* Cloud.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA4A0A6AB8A1329816213AD4 /* Cloud.swift */; };
 		6EE0861F71FC202B63325F77 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0837BFD4820A0A5C5E610F8A /* AppState.swift */; };
 		73138538019892ED2403ECE7 /* FocusTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A38AEB9100F369F7A4D36BA2 /* FocusTimer.swift */; };
@@ -42,8 +47,11 @@
 		B2D9EF4C67FC10AD5EDB5772 /* Finance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40B77250E3438EC2001A880E /* Finance.swift */; };
 		B9ACC2DEB34BEA1D7010B22F /* MangaArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = D035E6366C2744B5A342812D /* MangaArt.swift */; };
 		BD7B53CDB47A2C79205420D7 /* DrillEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A65280834361E8AE7E3D905D /* DrillEngine.swift */; };
+		BF0166696712E1F236869FB2 /* DayforgeNewsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC9A7A95B721DA09AA8F41C6 /* DayforgeNewsTests.swift */; };
+		C50401F675976A74351E280A /* DayforgeNews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFF9F32587CA2B68432A235D /* DayforgeNews.swift */; };
 		CC1E7A71A58F2D0CC679919F /* ImportBackupSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46B0D09D8DFDC1A586A2E46F /* ImportBackupSheet.swift */; };
 		CE1EC1717740C5C7CA326672 /* BackupImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFA1C76A9BA6ECD26D3AACBC /* BackupImport.swift */; };
+		DAA118F554A637E36F68754F /* AlarmScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3D9E637289D350CE8850FF8 /* AlarmScheduler.swift */; };
 		DD8460CEC9A236299951F844 /* LocalReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4CCDFE31F00F4D2C2CE2202 /* LocalReader.swift */; };
 		DF3AA866FB196B68C7BC8C24 /* WebBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA41434C503CBD83BECAC416 /* WebBrowser.swift */; };
 		E1C70D2CA4FC376B39E5165A /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBE90407B96A79E3B293C6B9 /* Pairing.swift */; };
@@ -63,6 +71,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 01EDAF12E9ACFD61700896D3;
 			remoteInfo = DayforgeWidgets;
+		};
+		8D86B33A2CCAAB4078DA4EF6 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = EBF8ADEC108BC30E94DA023F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = BB223E432D055606D8205121;
+			remoteInfo = Dayforge;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -87,16 +102,20 @@
 		095DCE397227B7A78D03EC88 /* MangaShelfView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaShelfView.swift; sourceTree = "<group>"; };
 		0B91FD3FE59AC1E8A423BFBB /* DiscoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverView.swift; sourceTree = "<group>"; };
 		1364DEA96A9FFBEC5EEDAF68 /* Shortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shortcuts.swift; sourceTree = "<group>"; };
+		17DF0A06E1288458695667C7 /* DayforgeTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = DayforgeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		219C28F70C20396C71F14EA4 /* Dayforge.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Dayforge.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		2F5CE072D5BAE3ADB700DDD3 /* TodayCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayCards.swift; sourceTree = "<group>"; };
 		34858E23304A30405C4B961F /* MangaPinPublic.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = MangaPinPublic.json; sourceTree = "<group>"; };
 		40B77250E3438EC2001A880E /* Finance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Finance.swift; sourceTree = "<group>"; };
+		424FA29BA8D94B160CA11AF6 /* DayRolloverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayRolloverTests.swift; sourceTree = "<group>"; };
 		46B0D09D8DFDC1A586A2E46F /* ImportBackupSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportBackupSheet.swift; sourceTree = "<group>"; };
+		4DE6D435648057AF79FC55E5 /* ExpenseHistorySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpenseHistorySheet.swift; sourceTree = "<group>"; };
 		4FC94DC6844A4601E167CD3C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		50D0207D1DEF48EACCD52D28 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
 		59481A78B9918CB453FD0993 /* DayforgeWidgetData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayforgeWidgetData.swift; sourceTree = "<group>"; };
 		62FF411C9880990F04A2C26A /* FocusDurationSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusDurationSheet.swift; sourceTree = "<group>"; };
 		67C498A18A8C7668072FC985 /* DayforgeWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayforgeWidgets.swift; sourceTree = "<group>"; };
+		68C0B90126C901B160132C8C /* BrainTrainingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrainTrainingTests.swift; sourceTree = "<group>"; };
 		6DABD1B1195DC47891A39491 /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
 		6F702D9F39C8903FB609A053 /* BrainTrainingSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrainTrainingSheet.swift; sourceTree = "<group>"; };
 		74A074E5414A48699018D1AF /* AddExpenseSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddExpenseSheet.swift; sourceTree = "<group>"; };
@@ -112,6 +131,7 @@
 		AA41434C503CBD83BECAC416 /* WebBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebBrowser.swift; sourceTree = "<group>"; };
 		AA4A0A6AB8A1329816213AD4 /* Cloud.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cloud.swift; sourceTree = "<group>"; };
 		ABA0733D73167207E5E9600A /* Avatar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Avatar.swift; sourceTree = "<group>"; };
+		AFF9F32587CA2B68432A235D /* DayforgeNews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayforgeNews.swift; sourceTree = "<group>"; };
 		B1CB5089EF3F9D9FCFB42A5E /* DetailSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailSheets.swift; sourceTree = "<group>"; };
 		B306799D893C4A383141F478 /* PulseShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulseShareSheet.swift; sourceTree = "<group>"; };
 		BCFC8DE8D9D70DA0D54F94D1 /* DayforgeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayforgeApp.swift; sourceTree = "<group>"; };
@@ -126,9 +146,12 @@
 		DC388FD5E34BFF31F5F42522 /* Dayforge.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Dayforge.entitlements; sourceTree = "<group>"; };
 		DFA1C76A9BA6ECD26D3AACBC /* BackupImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupImport.swift; sourceTree = "<group>"; };
 		E0868F54F5CBB4F85273DB3B /* DayforgeWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DayforgeWidgets.entitlements; sourceTree = "<group>"; };
+		E26E242086BEFAA277DCDC9F /* BrainTrainingNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrainTrainingNotifications.swift; sourceTree = "<group>"; };
 		EBEF91A48E98BC6B00BA98E4 /* DayforgeWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = DayforgeWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		F28CC13DDC791AAE5228D95A /* AlarmEditorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmEditorSheet.swift; sourceTree = "<group>"; };
+		F3D9E637289D350CE8850FF8 /* AlarmScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmScheduler.swift; sourceTree = "<group>"; };
 		FBE90407B96A79E3B293C6B9 /* Pairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pairing.swift; sourceTree = "<group>"; };
+		FC9A7A95B721DA09AA8F41C6 /* DayforgeNewsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayforgeNewsTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -154,10 +177,12 @@
 			children = (
 				74A074E5414A48699018D1AF /* AddExpenseSheet.swift */,
 				F28CC13DDC791AAE5228D95A /* AlarmEditorSheet.swift */,
+				F3D9E637289D350CE8850FF8 /* AlarmScheduler.swift */,
 				0837BFD4820A0A5C5E610F8A /* AppState.swift */,
 				CFA0A1BD967B3D45DEB36282 /* Assets.xcassets */,
 				ABA0733D73167207E5E9600A /* Avatar.swift */,
 				DFA1C76A9BA6ECD26D3AACBC /* BackupImport.swift */,
+				E26E242086BEFAA277DCDC9F /* BrainTrainingNotifications.swift */,
 				6F702D9F39C8903FB609A053 /* BrainTrainingSheet.swift */,
 				CFEE5F80A7B73F5773796066 /* BudgetSheet.swift */,
 				AA4A0A6AB8A1329816213AD4 /* Cloud.swift */,
@@ -169,6 +194,7 @@
 				0B91FD3FE59AC1E8A423BFBB /* DiscoverView.swift */,
 				A65280834361E8AE7E3D905D /* DrillEngine.swift */,
 				884BF1D147CACAF3B3398329 /* DrillModels.swift */,
+				4DE6D435648057AF79FC55E5 /* ExpenseHistorySheet.swift */,
 				62FF411C9880990F04A2C26A /* FocusDurationSheet.swift */,
 				A38AEB9100F369F7A4D36BA2 /* FocusTimer.swift */,
 				D5F8CEF602567F3965B9D7A0 /* FocusView.swift */,
@@ -201,16 +227,28 @@
 			isa = PBXGroup;
 			children = (
 				45AB5A18BD5951592FD272EC /* Dayforge */,
+				94453D78B2E4EB38EE315ADE /* DayforgeTests */,
 				1130360B635E686AB450F786 /* DayforgeWidgets */,
 				E9DA47540188FF25CE634685 /* Shared */,
 				971FA6AD37BB0AF3F5022AED /* Products */,
 			);
 			sourceTree = "<group>";
 		};
+		94453D78B2E4EB38EE315ADE /* DayforgeTests */ = {
+			isa = PBXGroup;
+			children = (
+				68C0B90126C901B160132C8C /* BrainTrainingTests.swift */,
+				FC9A7A95B721DA09AA8F41C6 /* DayforgeNewsTests.swift */,
+				424FA29BA8D94B160CA11AF6 /* DayRolloverTests.swift */,
+			);
+			path = DayforgeTests;
+			sourceTree = "<group>";
+		};
 		971FA6AD37BB0AF3F5022AED /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				219C28F70C20396C71F14EA4 /* Dayforge.app */,
+				17DF0A06E1288458695667C7 /* DayforgeTests.xctest */,
 				EBEF91A48E98BC6B00BA98E4 /* DayforgeWidgets.appex */,
 			);
 			name = Products;
@@ -227,6 +265,7 @@
 		E9DA47540188FF25CE634685 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				AFF9F32587CA2B68432A235D /* DayforgeNews.swift */,
 				59481A78B9918CB453FD0993 /* DayforgeWidgetData.swift */,
 				40B77250E3438EC2001A880E /* Finance.swift */,
 				049286994051A25202F7B981 /* FocusActivity.swift */,
@@ -261,6 +300,24 @@
 			productName = DayforgeWidgets;
 			productReference = EBEF91A48E98BC6B00BA98E4 /* DayforgeWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
+		};
+		051FAEBCE6C78D992CFECA77 /* DayforgeTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A2A05658F12FB4356E36AFAF /* Build configuration list for PBXNativeTarget "DayforgeTests" */;
+			buildPhases = (
+				251DD6A4627132DE2BB4BC66 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F152E7C0E1D3C51AB5687388 /* PBXTargetDependency */,
+			);
+			name = DayforgeTests;
+			packageProductDependencies = (
+			);
+			productName = DayforgeTests;
+			productReference = 17DF0A06E1288458695667C7 /* DayforgeTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 		BB223E432D055606D8205121 /* Dayforge */ = {
 			isa = PBXNativeTarget;
@@ -317,6 +374,7 @@
 			targets = (
 				BB223E432D055606D8205121 /* Dayforge */,
 				01EDAF12E9ACFD61700896D3 /* DayforgeWidgets */,
+				051FAEBCE6C78D992CFECA77 /* DayforgeTests */,
 			);
 		};
 /* End PBXProject section */
@@ -334,26 +392,40 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		251DD6A4627132DE2BB4BC66 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				54ACBAD4D3A11FB8CC707B80 /* BrainTrainingTests.swift in Sources */,
+				6BEF4558212DF0DFF77BEA23 /* DayRolloverTests.swift in Sources */,
+				BF0166696712E1F236869FB2 /* DayforgeNewsTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		5A2F91B6619F8E07BCFF0EAD /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				A0617C4BFC28620A7A4448B5 /* AddExpenseSheet.swift in Sources */,
 				3AD4800437F6F9BB44BCB73D /* AlarmEditorSheet.swift in Sources */,
+				DAA118F554A637E36F68754F /* AlarmScheduler.swift in Sources */,
 				6EE0861F71FC202B63325F77 /* AppState.swift in Sources */,
 				81BDBE8AF1B79A69403303C5 /* Avatar.swift in Sources */,
 				CE1EC1717740C5C7CA326672 /* BackupImport.swift in Sources */,
+				5734292EA4A4D6BBDF6ABB3A /* BrainTrainingNotifications.swift in Sources */,
 				9CC6167F762A1FFF6EF52FB5 /* BrainTrainingSheet.swift in Sources */,
 				4800BD98C6174B055E480807 /* BudgetSheet.swift in Sources */,
 				6EB69528E1F98631FF487B64 /* Cloud.swift in Sources */,
 				743911B623BA7265952F3C88 /* Components.swift in Sources */,
 				1C4F2EAFBF83D358E915475C /* ContentView.swift in Sources */,
 				A331712BD7F694681EB17BE6 /* DayforgeApp.swift in Sources */,
+				C50401F675976A74351E280A /* DayforgeNews.swift in Sources */,
 				F71720500479BC35A91CC22B /* DayforgeWidgetData.swift in Sources */,
 				FDB2307A9A1882EE877034B9 /* DetailSheets.swift in Sources */,
 				A2A53052824F8BD2F2A80274 /* DiscoverView.swift in Sources */,
 				BD7B53CDB47A2C79205420D7 /* DrillEngine.swift in Sources */,
 				95E1A2A06F2E9B9E7C8110A1 /* DrillModels.swift in Sources */,
+				3D4EBD03BA308B5CA57C1AD3 /* ExpenseHistorySheet.swift in Sources */,
 				B2D9EF4C67FC10AD5EDB5772 /* Finance.swift in Sources */,
 				855F01DAD51399FDE741C0A4 /* FocusActivity.swift in Sources */,
 				78B6FC2099FCB92DCB261B61 /* FocusDurationSheet.swift in Sources */,
@@ -385,6 +457,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				0439F09EBA010963559D42A8 /* DayforgeNews.swift in Sources */,
 				867619BD1ED1B8BD184010A0 /* DayforgeWidgetData.swift in Sources */,
 				9658673181FD9B5B160D7AE5 /* DayforgeWidgets.swift in Sources */,
 				6B1E87682FC04B825F20F41A /* Finance.swift in Sources */,
@@ -399,6 +472,11 @@
 			isa = PBXTargetDependency;
 			target = 01EDAF12E9ACFD61700896D3 /* DayforgeWidgets */;
 			targetProxy = 1059602DE02A5149D0B0A4E2 /* PBXContainerItemProxy */;
+		};
+		F152E7C0E1D3C51AB5687388 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = BB223E432D055606D8205121 /* Dayforge */;
+			targetProxy = 8D86B33A2CCAAB4078DA4EF6 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -468,6 +546,24 @@
 			};
 			name = Debug;
 		};
+		2C9C79EA8EA6F0DFCB0A0487 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.omnirush.dayforge.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Dayforge.app/Dayforge";
+			};
+			name = Debug;
+		};
 		3B50BF6A3590C3D9F184D1DF /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -498,6 +594,7 @@
 				DEVELOPMENT_TEAM = K75VPCXM64;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Dayforge-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Dayforge;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
@@ -511,6 +608,11 @@
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-weak_framework",
+					AlarmKit,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.omnirush.dayforge;
 				PRODUCT_NAME = Dayforge;
@@ -539,6 +641,24 @@
 			};
 			name = Release;
 		};
+		C8F7C0C245876E1DB857A921 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.omnirush.dayforge.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Dayforge.app/Dayforge";
+			};
+			name = Release;
+		};
 		E02B5317EE3B0537818EE43F /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -549,6 +669,7 @@
 				DEVELOPMENT_TEAM = K75VPCXM64;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Dayforge-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Dayforge;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
@@ -562,6 +683,11 @@
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-weak_framework",
+					AlarmKit,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.omnirush.dayforge;
 				PRODUCT_NAME = Dayforge;
@@ -645,6 +771,15 @@
 			buildConfigurations = (
 				B192C52EB08686174FDB8B96 /* Debug */,
 				E02B5317EE3B0537818EE43F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A2A05658F12FB4356E36AFAF /* Build configuration list for PBXNativeTarget "DayforgeTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2C9C79EA8EA6F0DFCB0A0487 /* Debug */,
+				C8F7C0C245876E1DB857A921 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

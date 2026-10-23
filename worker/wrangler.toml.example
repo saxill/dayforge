@@ -2,6 +2,17 @@ name = "dayforge-sync"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
 
+[vars]
+NVIDIA_NIM_API_ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions"
+NVIDIA_NIM_MODEL = "openai/gpt-oss-20b"
+
+# Cloudflare Workers AI, used first for article briefs (NIM is the fallback).
+[ai]
+binding = "AI"
+
 [[kv_namespaces]]
 binding = "DAYFORGE"
 id = "replace-with-your-kv-namespace-id"
+
+# Set the API key separately with:
+#   npx wrangler secret put NVIDIA_NIM_API_KEY

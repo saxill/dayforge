@@ -9,6 +9,7 @@ enum DayforgeLocalStore {
     private static let monthlyBudgetKey = "dayforge.monthlyBudget"
     private static let habitsKey = "dayforge.habits"
     private static let alarmKey = "dayforge.alarm"
+    private static let brainTrainingNotificationsKey = "dayforge.brainTrainingNotifications"
 
     static var focusDurationMinutes: Int {
         let stored = defaults.object(forKey: focusDurationKey) as? Int ?? 25
@@ -46,6 +47,19 @@ enum DayforgeLocalStore {
     static func saveAlarm(_ alarm: Alarm) {
         guard let data = try? JSONEncoder().encode(alarm) else { return }
         defaults.set(data, forKey: alarmKey)
+    }
+
+    static var brainTrainingNotifications: BrainTrainingNotificationSettings {
+        guard let data = defaults.data(forKey: brainTrainingNotificationsKey),
+              let settings = try? JSONDecoder().decode(BrainTrainingNotificationSettings.self, from: data) else {
+            return .default
+        }
+        return settings
+    }
+
+    static func saveBrainTrainingNotifications(_ settings: BrainTrainingNotificationSettings) {
+        guard let data = try? JSONEncoder().encode(settings) else { return }
+        defaults.set(data, forKey: brainTrainingNotificationsKey)
     }
 }
 

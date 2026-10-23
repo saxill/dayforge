@@ -44,3 +44,42 @@ enum AvatarImage {
         return resized.jpegData(compressionQuality: 0.8)
     }
 }
+
+/// The profile photo as a round tab-bar icon. Tab bars tint template images a single colour, so
+/// this is drawn as an original-colour image, with a ring in the theme colour while selected.
+enum TabBarAvatar {
+    private static var cache: [Int: UIImage] = [:]
+
+    static func image(from data: Data?, selected: Bool, ring: Color) -> UIImage? {
+        guard let data, let photo = UIImage(data: data) else { return nil }
+        var hasher = Hasher()
+        hasher.combine(data)
+        hasher.combine(selected)
+        hasher.combine(ring.description)
+        let key = hasher.finalize()
+        if let cached = cache[key] { return cached }
+
+        let size = CGSize(width: 28, height: 28)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 3
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            let bounds = CGRect(origin: .zero, size: size)
+            if selected {
+                UIColor(ring).setFill()
+                UIBezierPath(ovalIn: bounds).fill()
+            } else {
+                UIColor.systemGray3.setFill()
+                UIBezierPath(ovalIn: bounds).fill()
+            }
+            let photoRect = bounds.insetBy(dx: selected ? 2.5 : 1, dy: selected ? 2.5 : 1)
+            UIBezierPath(ovalIn: photoRect).addClip()
+            let scale = max(photoRect.width / photo.size.width, photoRect.height / photo.size.height)
+            let drawn = CGSize(width: photo.size.width * scale, height: photo.size.height * scale)
+            photo.draw(in: CGRect(x: photoRect.midX - drawn.width / 2, y: photoRect.midY - drawn.height / 2,
+                                  width: drawn.width, height: drawn.height))
+        }.withRenderingMode(.alwaysOriginal)
+        if cache.count > 8 { cache.removeAll() }
+        cache[key] = image
+        return image
+    }
+}

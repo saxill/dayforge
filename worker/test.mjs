@@ -5,7 +5,7 @@ const env = { DAYFORGE: {
   get: async (k) => store.get(k) ?? null,
   put: async (k, v) => { store.set(k, v); },
   delete: async (k) => { store.delete(k); },
-} };
+}, NVIDIA_NIM_API_KEY: "test-only-nim-key" };
 const call = async (method, path, body, token) => {
   const res = await worker.fetch(new Request("https://x.test" + path, {
     method, body: body ? JSON.stringify(body) : undefined,
@@ -115,6 +115,80 @@ ok("nudge record cleaned on leave", !store.has(`pair:nudge:${pairId}`));
 [s, r] = await call("GET", "/pair", null, token); eq("owner is unpaired after leave", r.pair, null); eq("owner has no partner summaries", r.summaries.length, 0);
 [s, r] = await call("GET", "/pair", null, token2); eq("partner is unpaired after leave", r.pair, null);
 [s, r] = await call("GET", "/data", null, token); eq("cloud data survives pairing", r.data.habits.length, 2);
+
+let nimFetchCalls = 0;
+let lastNimRequest;
+const originalFetch = globalThis.fetch;
+globalThis.fetch = async (input, init) => {
+  nimFetchCalls += 1;
+  lastNimRequest = { input: String(input), init };
+  return new Response(JSON.stringify({
+    choices: [{ message: { content: "```json\n{\"summary\":\"A concise article brief.\",\"keyPoints\":[\"The first point.\"]}\n```" } }],
+  }), { status: 200, headers: { "content-type": "application/json" } });
+};
+[s, r] = await call("POST", "/brief", { content: "Article text" }); eq("brief works without an account token", s, 200);
+eq("anonymous brief summary returned", r.brief.summary, "A concise article brief.");
+[s] = await call("POST", "/brief", {}, token); eq("brief requires article content", s, 400);
+[s] = await call("POST", "/brief", { content: "x".repeat(20_001) }, token); eq("brief content is capped", s, 413);
+[s, r] = await call("POST", "/brief", { content: "Article text", title: "A story" }, token); eq("brief request", s, 200);
+eq("brief summary returned", r.brief.summary, "A concise article brief.");
+eq("brief key point returned", r.brief.keyPoints[0], "The first point.");
+eq("brief uses default NIM endpoint", lastNimRequest.input, "https://integrate.api.nvidia.com/v1/chat/completions");
+const nimPayload = JSON.parse(lastNimRequest.init.body);
+eq("brief uses a fast instruct model first", nimPayload.model, "google/gemma-4-31b-it");
+eq("brief leaves room for the answer", nimPayload.max_tokens >= 600, true);
+eq("brief sends bearer auth upstream", lastNimRequest.init.headers.authorization, "Bearer test-only-nim-key");
+eq("brief request includes article", nimPayload.messages[1].content.includes("Article text"), true);
+[s, r] = await call("POST", "/brief", { content: "Another article" }, token); eq("brief rate limit", s, 429);
+eq("rate limited brief does not call NIM", nimFetchCalls, 2);
+[s, r] = await call("POST", "/brief", { content: "Article text", title: "A story" }, token); eq("cached brief skips the rate limit", s, 200);
+eq("cached brief does not call NIM", nimFetchCalls, 2);
+eq("cached brief summary returned", r.brief.summary, "A concise article brief.");
+
+nimFetchCalls = 0;
+let nimModelsTried = [];
+globalThis.fetch = async (input, init) => {
+  nimFetchCalls += 1;
+  const model = JSON.parse(init.body).model;
+  nimModelsTried.push(model);
+  if (nimFetchCalls === 1) return new Response("model busy", { status: 503 });
+  return new Response(JSON.stringify({
+    choices: [{ message: { content: "<think>Let me read it.</think>{\"summary\":\"Backup model brief.\",\"keyPoints\":[]}" } }],
+  }), { status: 200 });
+};
+[s, r] = await call("POST", "/brief", { content: "Fallback article" }, token2); eq("brief falls back to the next model", s, 200);
+eq("fallback brief summary returned", r.brief.summary, "Backup model brief.");
+eq("fallback tried the second model", nimModelsTried[1], "nv-mistralai/mistral-nemo-12b-instruct");
+for (const key of [...store.keys()]) if (key.startsWith("brief:rate:")) store.delete(key);
+
+globalThis.fetch = async () => new Response("upstream unavailable", { status: 503 });
+[s, r] = await call("POST", "/brief", { content: "Outage article" }, token2); eq("NIM outage is surfaced", s, 503);
+eq("NIM outage has clear error", r.error, "The AI brief service is busy. Please try again in a minute.");
+globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: "not JSON" } }] }), { status: 200 });
+[s, r] = await call("POST", "/brief", { content: "Unusable article" }, token2); eq("unusable NIM output is surfaced", s, 502);
+eq("unusable output has clear error", r.error, "The AI brief service returned unusable output.");
+delete env.NVIDIA_NIM_API_KEY;
+[s, r] = await call("POST", "/brief", { content: "Keyless article" }, token2); eq("missing NIM key is surfaced", s, 503);
+eq("missing NIM key has clear error", r.error, "The AI brief service is not configured.");
+env.NVIDIA_NIM_API_KEY = "test-only-nim-key";
+
+const aiModelsTried = [];
+nimFetchCalls = 0;
+globalThis.fetch = async () => { nimFetchCalls += 1; return new Response("unused", { status: 500 }); };
+env.AI = { run: async (model) => {
+  aiModelsTried.push(model);
+  if (aiModelsTried.length === 1) throw new Error("capacity");
+  return { response: "{\"summary\":\"Edge brief.\",\"keyPoints\":[\"One.\"]}" };
+} };
+for (const key of [...store.keys()]) if (key.startsWith("brief:rate:")) store.delete(key);
+[s, r] = await call("POST", "/brief", { content: "Edge article" }, token2); eq("Workers AI brief", s, 200);
+eq("Workers AI brief summary", r.brief.summary, "Edge brief.");
+eq("Workers AI is tried first", aiModelsTried[0], "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
+eq("Workers AI falls back to its next model", aiModelsTried.length, 2);
+eq("NIM is not called when Workers AI answers", nimFetchCalls, 0);
+delete env.AI;
+globalThis.fetch = originalFetch;
+
 [s] = await call("POST", "/auth/logout", null, token); eq("logout", s, 200);
 [s] = await call("GET", "/data", null, token); eq("token dead after logout", s, 401);
 console.log("all passed");

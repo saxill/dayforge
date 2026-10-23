@@ -4,13 +4,21 @@ struct TodayView: View {
     @EnvironmentObject private var app: AppState
     var goToFocus: () -> Void
     var goToProfile: () -> Void = {}
+    @Binding var showBrainTraining: Bool
 
     @State private var showExpense = false
-    @State private var showBrain = false
     @State private var showPairing = false
     @State private var selectedArticle: AIArticle?
 
     private enum Anchor: String { case habits, alarm }
+
+    init(goToFocus: @escaping () -> Void,
+         goToProfile: @escaping () -> Void = {},
+         showBrainTraining: Binding<Bool> = .constant(false)) {
+        self.goToFocus = goToFocus
+        self.goToProfile = goToProfile
+        self._showBrainTraining = showBrainTraining
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -32,7 +40,7 @@ struct TodayView: View {
                     if app.profile.shows(.habits) { HabitsCard().id(Anchor.habits) }
                     if app.profile.shows(.alarm) { AlarmCard().id(Anchor.alarm) }
                     if app.profile.shows(.spending) { SpendingCard(onAdd: { showExpense = true }) }
-                    if app.profile.shows(.brain) { BrainTrainingCard(action: { showBrain = true }) }
+                    if app.profile.shows(.brain) { BrainTrainingCard(action: { showBrainTraining = true }) }
 
                     if app.profile.shows(.news), let featured = app.articles.first {
                         SectionHeader(title: "AI news", trailing: "Curated")
@@ -44,6 +52,7 @@ struct TodayView: View {
             }
             .scrollIndicators(.hidden)
         }
+        .statusBarScrim()
         .background(Theme.background.ignoresSafeArea())
         .onChange(of: app.requestAddExpense) { _, wanted in
             if wanted { showExpense = true; app.requestAddExpense = false }
@@ -56,7 +65,7 @@ struct TodayView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showBrain) {
+        .sheet(isPresented: $showBrainTraining) {
             BrainTrainingSheet()
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)

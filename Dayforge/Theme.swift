@@ -119,6 +119,24 @@ extension View {
     func dayCard(padding: CGFloat = 18) -> some View {
         modifier(DayCardStyle(padding: padding))
     }
+
+    /// Keeps scrolled content from running under the clock and battery: a paper-coloured band
+    /// behind the status bar that fades into the page. Apply it to a tab's ScrollView.
+    func statusBarScrim() -> some View {
+        safeAreaInset(edge: .top, spacing: 0) {
+            Color.clear
+                .frame(height: 0)
+                .background {
+                    LinearGradient(stops: [.init(color: Theme.background, location: 0),
+                                           .init(color: Theme.background, location: 0.75),
+                                           .init(color: Theme.background.opacity(0), location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .padding(.bottom, -18)
+                        .ignoresSafeArea(edges: .top)
+                        .allowsHitTesting(false)
+                }
+        }
+    }
 }
 
 struct FilledButtonStyle: ButtonStyle {

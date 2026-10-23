@@ -35,8 +35,11 @@ final class DrillEngine: ObservableObject {
 
     /// Stable key for "today", shared by every device, so the Daily set matches.
     static var todayKey: String {
-        let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: Date())
-        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+        DayforgeDayKey.today
+    }
+
+    static func dayKey(_ date: Date) -> String {
+        DayforgeDayKey.key(for: date)
     }
 
     init(mode: DrillMode, operations: [DrillOperation], level: Int) {

@@ -5,6 +5,9 @@ import WidgetKit
 final class AppState: ObservableObject {
     @Published var habits: [Habit]
     @Published var alarm: Alarm
+    /// Whether the alarm is set to ring on this phone. Nil until the first check finishes.
+    @Published private(set) var alarmStatus: AlarmScheduler.Status?
+    private var alarmTask: Task<Void, Never>?
     @Published var expenses: [Expense] = [] {
         didSet { publishFinance() }
     }
@@ -23,10 +26,23 @@ final class AppState: ObservableObject {
     /// Best score (problems solved) per drill: "sprint-3", "marathon-4", "daily".
     @Published var drillBests: [String: Int] = [:]
     @Published var drillRounds = 0
+    /// Daily completion is tracked separately from the all-time best so the widget
+    /// can tell a fresh Daily from yesterday's score.
+    @Published var dailyTrainingDate: String? = nil
+    @Published var dailyTrainingScore: Int? = nil
+    @Published var dailyTrainingStreak = 0
+
+    @Published var dailyTrainingReminderEnabled: Bool
+    @Published var dailyTrainingReminderHour: Int
+    @Published var dailyTrainingReminderMinute: Int
+    @Published var brainTrainingNudgesEnabled: Bool
+    @Published private(set) var brainTrainingNotificationError: String? = nil
 
     @Published var focusSessionsToday = 0
     @Published var focusMinutesToday = 0
     @Published var focusStreakDays = 0
+    /// The last day a focus session finished ("yyyy-MM-dd"). The totals above belong to it.
+    @Published var focusDay: String?
     @Published private(set) var focusLiveActivityVisible = false
     @Published private(set) var focusLiveActivityError: String?
 
@@ -51,18 +67,35 @@ final class AppState: ObservableObject {
     var changeSink: Any?
     private var focusActivityTask: Task<Void, Never>?
     private var motivationTask: Task<Void, Never>?
+    private var brainNotificationTask: Task<Void, Never>?
     private var focusLiveActivitySuppressed = false
+    /// False during launch until the saved partner history is back; snapshots taken before
+    /// that would overwrite it.
+    private var pairingRestored = false
 
     @Published var focusDurationMinutes: Int
     @Published var monthlyBudget: Double
     let focus: FocusTimer
-    let articles = SampleData.articles
+    @Published private(set) var articles: [AIArticle]
+    @Published private(set) var newsUpdatedAt: Date?
+    @Published private(set) var newsLoading = false
+    @Published private(set) var newsError: String?
 
     init() {
+        let savedNews = DayforgeNewsStore.snapshot
+        let savedArticles = savedNews.articles.map(AIArticle.init(newsArticle:))
+        articles = savedArticles.isEmpty ? SampleData.articles : savedArticles
+        newsUpdatedAt = savedNews.updatedAt
+
         let savedDuration = DayforgeLocalStore.focusDurationMinutes
         let savedBudget = DayforgeLocalStore.monthlyBudget
+        let savedNotifications = DayforgeLocalStore.brainTrainingNotifications
         habits = DayforgeLocalStore.loadHabits() ?? SampleData.habits
         alarm = DayforgeLocalStore.loadAlarm() ?? SampleData.alarm
+        dailyTrainingReminderEnabled = savedNotifications.dailyReminderEnabled
+        dailyTrainingReminderHour = savedNotifications.dailyReminderHour
+        dailyTrainingReminderMinute = savedNotifications.dailyReminderMinute
+        brainTrainingNudgesEnabled = savedNotifications.nudgesEnabled
         focusDurationMinutes = savedDuration
         monthlyBudget = savedBudget
         focus = FocusTimer(minutes: savedDuration)
@@ -74,14 +107,18 @@ final class AppState: ObservableObject {
         focus.onComplete = { [weak self] in self?.recordFocusSession() }
         if !loadLibrary() { seedFromBundledBackup() }
         startCloud()
+        scheduleAlarm(askPermission: false)
         restorePairingState()
         clearRetiredDemoData()
+        refreshForToday()
         recordMotivationSnapshot()
         drainPending()
         publishFinance()
         publishWidgetData()
+        restoreBrainTrainingNotifications()
         Task { [weak self] in
             guard let self else { return }
+            await self.refreshNews()
             await self.refreshPair()
             await self.publishMotivation()
         }
@@ -115,8 +152,9 @@ final class AppState: ObservableObject {
     }
 
     func toggleHabit(_ id: String) {
+        refreshForToday()
         guard let index = habits.firstIndex(where: { $0.id == id }) else { return }
-        habits[index].isDone.toggle()
+        habits[index].setDone(!habits[index].isDone)
         persistHabits()
         publishWidgetData()
         queueMotivationPublish()
@@ -127,6 +165,8 @@ final class AppState: ObservableObject {
             var habit = habit
             habit.title = habit.title.trimmingCharacters(in: .whitespacesAndNewlines)
             habit.detail = habit.detail.trimmingCharacters(in: .whitespacesAndNewlines)
+            // The manager's "Completed today" switch edits isDone; carry it into the history.
+            habit.setDone(habit.isDone)
             return habit
         }
         guard cleaned.allSatisfy({ !$0.title.isEmpty }) else { return }
@@ -142,12 +182,50 @@ final class AppState: ObservableObject {
         alarm.isOn = isOn
         persistAlarm()
         publishWidgetData()
+        scheduleAlarm(askPermission: isOn)
     }
 
     func updateAlarm(_ updated: Alarm) {
         alarm = updated
         persistAlarm()
         publishWidgetData()
+        scheduleAlarm(askPermission: updated.isOn)
+    }
+
+    private static let onceAlarmFireKey = "dayforge.alarmOnceFire"
+
+    /// Hands the alarm to the system so it really rings. Calls run one after another, so a quick
+    /// on-off-on never leaves a stale alarm behind.
+    func scheduleAlarm(askPermission: Bool) {
+        let snapshot = alarm
+        let previous = alarmTask
+        alarmTask = Task { [weak self] in
+            await previous?.value
+            let status = await AlarmScheduler.apply(snapshot, askPermission: askPermission)
+            guard let self else { return }
+            self.alarmStatus = status
+            if status == .scheduled, AlarmRepeatOption(repeatText: snapshot.repeatText) == .once,
+               let fire = snapshot.nextFire() {
+                UserDefaults.standard.set(fire.timeIntervalSince1970, forKey: Self.onceAlarmFireKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: Self.onceAlarmFireKey)
+            }
+        }
+    }
+
+    /// After a trip to Settings, see whether the alarm can ring now.
+    func recheckAlarmIfBlocked() {
+        guard alarm.isOn, case .needsPermission = alarmStatus else { return }
+        scheduleAlarm(askPermission: false)
+    }
+
+    /// A one-off alarm switches itself off once it has rung.
+    private func retireRungOnceAlarm(now: Date) {
+        guard alarm.isOn, AlarmRepeatOption(repeatText: alarm.repeatText) == .once,
+              let fire = UserDefaults.standard.object(forKey: Self.onceAlarmFireKey) as? Double,
+              Date(timeIntervalSince1970: fire) <= now else { return }
+        UserDefaults.standard.removeObject(forKey: Self.onceAlarmFireKey)
+        setAlarm(false)
     }
 
     // MARK: Money
@@ -172,6 +250,98 @@ final class AppState: ObservableObject {
     }
 
     // MARK: Shortcuts and widget
+
+    /// Refreshes live AI news in the app process. The result is persisted before the widget
+    /// timeline is reloaded, so the app and widget always move through the same data path.
+    func refreshNews() async {
+        guard !newsLoading else { return }
+        newsLoading = true
+        newsError = nil
+        defer { newsLoading = false }
+
+        do {
+            let snapshot = try await DayforgeNewsClient.fetch()
+            let savedByID = articles.reduce(into: [String: AIArticle]()) { result, article in
+                result[article.id] = article
+            }
+            let refreshedArticles = snapshot.articles.map { article in
+                var article = article
+                if let saved = savedByID[article.id], article.paragraphs.isEmpty {
+                    article.paragraphs = saved.paragraphs
+                    article.minutes = saved.minutes
+                }
+                // A previously successful NIM brief is valid offline cache. It may be
+                // carried forward for the same RSS item, but publisher text never fills it.
+                article.brief = savedByID[article.id]?.newsArticle.brief
+                return article
+            }
+            articles = refreshedArticles.map(AIArticle.init(newsArticle:))
+            newsUpdatedAt = snapshot.updatedAt
+            publishWidgetData()
+        } catch {
+            if !Task.isCancelled {
+                newsError = error.localizedDescription
+            }
+        }
+    }
+
+    /// Generates a brief only from extracted publisher paragraphs. The worker keeps the NIM
+    /// API key server-side; news briefing does not require a Dayforge account because article
+    /// text is public and the app is usable without signing in.
+    /// A failed request leaves the article unbriefed so publisher metadata or extraction can
+    /// never be mistaken for an AI result.
+    func requestBrief(for article: AIArticle) async throws -> AIArticle {
+        if let current = articles.first(where: { $0.id == article.id }), current.hasInAppBrief {
+            return current
+        }
+
+        let articleWithContent = try await loadPublisherContent(for: article)
+
+        let content = articleWithContent.paragraphs.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !content.isEmpty else {
+            throw CloudError(message: "The publisher article text is not available for briefing.")
+        }
+
+        // The worker accepts at most 20,000 characters. The complete extracted paragraphs
+        // remain on the article for display; only the request payload is bounded.
+        let requestContent = String(content.prefix(20_000))
+        let brief = try await CloudClient.brief(content: requestContent, title: articleWithContent.title)
+        guard brief.isUsable else {
+            throw CloudError(message: "The AI brief service returned unusable output.")
+        }
+
+        guard let index = articles.firstIndex(where: { $0.id == article.id }) else {
+            throw CloudError(message: "That article is no longer available.")
+        }
+        articles[index].summary = brief.summary
+        articles[index].keyPoints = brief.keyPoints
+        publishWidgetData()
+        return articles[index]
+    }
+
+    /// Loads the publisher text for the detail view. It is deliberately separate from brief
+    /// generation so the full article can still be read when NIM is unavailable or the user
+    /// has not signed in.
+    func loadPublisherContent(for article: AIArticle) async throws -> AIArticle {
+        guard let index = articles.firstIndex(where: { $0.id == article.id }) else {
+            throw CloudError(message: "That article is no longer available.")
+        }
+        if !articles[index].paragraphs.isEmpty { return articles[index] }
+
+        guard articles[index].sourceURL != nil else {
+            throw CloudError(message: "The full publisher article is not available in this story.")
+        }
+        guard let paragraphs = await DayforgeNewsEnricher.fetchContent(for: articles[index].newsArticle),
+              !paragraphs.isEmpty else {
+            throw CloudError(message: "The publisher article could not be loaded in Dayforge.")
+        }
+
+        articles[index].paragraphs = paragraphs
+        let wordCount = max(1, paragraphs.joined(separator: " ").split { $0.isWhitespace }.count)
+        articles[index].minutes = max(1, min(8, (wordCount + 179) / 180))
+        publishWidgetData()
+        return articles[index]
+    }
 
     /// Writes this month's totals where the spending widget and intents can read them.
     func publishFinance() {
@@ -202,6 +372,28 @@ final class AppState: ObservableObject {
         let cleaned = note.trimmingCharacters(in: .whitespacesAndNewlines)
         let rounded = (amount * 100).rounded() / 100
         expenses.append(Expense(amount: rounded, category: category, note: cleaned))
+    }
+
+    func deleteExpense(_ id: UUID) {
+        expenses.removeAll { $0.id == id }
+    }
+
+    /// Expenses in the calendar month containing `date`, newest first.
+    func expenses(inMonthOf date: Date) -> [Expense] {
+        let calendar = Calendar.current
+        return expenses
+            .filter { calendar.isDate($0.date, equalTo: date, toGranularity: .month) }
+            .sorted { $0.date > $1.date }
+    }
+
+    /// What's left of this month's budget (negative when over), and the days still to come including today.
+    var budgetRemaining: Double { monthlyBudget - monthlySpend }
+
+    var daysLeftInMonth: Int {
+        let calendar = Calendar.current
+        let now = Date()
+        guard let range = calendar.range(of: .day, in: .month, for: now) else { return 0 }
+        return range.upperBound - calendar.component(.day, from: now)
     }
 
     @discardableResult
@@ -251,19 +443,30 @@ final class AppState: ObservableObject {
         }
         HabitsWidgetStore.snapshot = HabitsWidgetSnapshot(completed: habitsDone,
                                                           total: habits.count,
-                                                          items: habitItems)
+                                                          items: habitItems,
+                                                          day: DayforgeDayKey.today)
         AlarmWidgetStore.snapshot = AlarmWidgetSnapshot(hour: alarm.hour, minute: alarm.minute,
                                                         label: alarm.label, repeatText: alarm.repeatText,
                                                         isOn: alarm.isOn)
-        if let article = articles.first {
-            AIBriefWidgetStore.snapshot = AIBriefWidgetSnapshot(tag: article.tag, title: article.title,
-                                                                 summary: article.summary, minutes: article.minutes,
-                                                                 icon: article.icon)
-        }
+        DayforgeNewsStore.snapshot = DayforgeNewsSnapshot(articles: articles.map(\.newsArticle),
+                                                          updatedAt: newsUpdatedAt)
+        BrainTrainingWidgetStore.snapshot = brainTrainingWidgetSnapshot
         publishFocusWidget()
         WidgetCenter.shared.reloadTimelines(ofKind: "DayforgeHabits")
         WidgetCenter.shared.reloadTimelines(ofKind: "DayforgeAlarm")
         WidgetCenter.shared.reloadTimelines(ofKind: "DayforgeAIBrief")
+        WidgetCenter.shared.reloadTimelines(ofKind: "DayforgeBrainTraining")
+    }
+
+    private var brainTrainingWidgetSnapshot: BrainTrainingWidgetSnapshot {
+        BrainTrainingWidgetSnapshot(
+            dailyDate: dailyTrainingDate,
+            dailyScore: playedDailyTrainingToday ? dailyTrainingScore : nil,
+            dailyStreak: dailyTrainingStreak,
+            bestSprint: drillBests.filter { $0.key.hasPrefix("sprint-") }.values.max(),
+            bestMarathon: drillBests.filter { $0.key.hasPrefix("marathon-") }.values.max(),
+            rounds: drillRounds
+        )
     }
 
     private func focusStateDidChange() {
@@ -339,10 +542,54 @@ final class AppState: ObservableObject {
     }
 
     private func recordFocusSession() {
+        refreshForToday()
+        let now = Date()
+        let today = HabitHistory.key(for: now)
+        if focusDay != today {
+            focusStreakDays = focusDay == HabitHistory.key(for: now, daysBefore: 1) ? focusStreakDays + 1 : 1
+            focusDay = today
+        }
         focusSessionsToday += 1
         focusMinutesToday += focus.totalSeconds / 60
-        if focusSessionsToday == 1 { focusStreakDays += 1 }
         queueMotivationPublish()
+    }
+
+    // MARK: Day rollover
+
+    /// Moves "today" forward: clears habit ticks from earlier days, ends broken streaks and restarts
+    /// the day's focus totals. Cheap and safe to call often; it only publishes when something changed.
+    func refreshForToday(now: Date = Date()) {
+        retireRungOnceAlarm(now: now)
+
+        var refreshed = habits
+        for index in refreshed.indices { refreshed[index].refresh(on: now) }
+        let habitsChanged = refreshed != habits
+        if habitsChanged {
+            habits = refreshed
+            persistHabits()
+        }
+
+        let today = HabitHistory.key(for: now)
+        var focusChanged = false
+        if let day = focusDay, day != today {
+            if focusSessionsToday != 0 || focusMinutesToday != 0 {
+                focusSessionsToday = 0
+                focusMinutesToday = 0
+                focusChanged = true
+            }
+            if day != HabitHistory.key(for: now, daysBefore: 1), focusStreakDays != 0 {
+                focusStreakDays = 0
+                focusChanged = true
+            }
+        } else if focusDay == nil, focusSessionsToday > 0 {
+            // Saves from before focusDay existed: keep today's totals and let them roll over tomorrow.
+            focusDay = today
+        }
+
+        if habitsChanged || focusChanged {
+            if pairingRestored { recordMotivationSnapshot() }
+            publishWidgetData()
+        }
     }
 
     // MARK: Drills
@@ -355,6 +602,37 @@ final class AppState: ObservableObject {
         drillBests[drillKey(mode, level: level)]
     }
 
+    var dailyTrainingReminderTime: Date {
+        Calendar.current.date(from: DateComponents(hour: dailyTrainingReminderHour,
+                                                    minute: dailyTrainingReminderMinute)) ?? Date()
+    }
+
+    var playedDailyTrainingToday: Bool {
+        dailyTrainingDate == DrillEngine.todayKey
+    }
+
+    func updateDailyTrainingReminderTime(_ date: Date) {
+        let components = Calendar.current.dateComponents([.hour, .minute], from: date)
+        dailyTrainingReminderHour = min(23, max(0, components.hour ?? 9))
+        dailyTrainingReminderMinute = min(59, max(0, components.minute ?? 0))
+        persistBrainTrainingNotificationSettings()
+        scheduleBrainTrainingNotifications(requestPermission: false)
+    }
+
+    func setDailyTrainingReminderEnabled(_ enabled: Bool) {
+        dailyTrainingReminderEnabled = enabled
+        brainTrainingNotificationError = nil
+        persistBrainTrainingNotificationSettings()
+        scheduleBrainTrainingNotifications(requestPermission: enabled, revertingDailyReminder: enabled)
+    }
+
+    func setBrainTrainingNudgesEnabled(_ enabled: Bool) {
+        brainTrainingNudgesEnabled = enabled
+        brainTrainingNotificationError = nil
+        persistBrainTrainingNotificationSettings()
+        scheduleBrainTrainingNotifications(requestPermission: enabled, revertingNudges: enabled)
+    }
+
     /// Stores the round and marks it as a personal best when it beats the old one.
     func record(_ result: DrillResult) -> DrillResult {
         var scored = result
@@ -365,7 +643,69 @@ final class AppState: ObservableObject {
             drillBests[key] = result.correct
             scored.isPersonalBest = true
         }
+        if result.mode == .daily {
+            let today = DrillEngine.todayKey
+            if dailyTrainingDate != today {
+                let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date()).map(DrillEngine.dayKey) ?? ""
+                dailyTrainingStreak = dailyTrainingDate == yesterday ? dailyTrainingStreak + 1 : 1
+                dailyTrainingDate = today
+                dailyTrainingScore = result.correct
+            } else {
+                dailyTrainingScore = max(dailyTrainingScore ?? 0, result.correct)
+            }
+        }
+        publishWidgetData()
         return scored
+    }
+
+    private func persistBrainTrainingNotificationSettings() {
+        DayforgeLocalStore.saveBrainTrainingNotifications(BrainTrainingNotificationSettings(
+            dailyReminderEnabled: dailyTrainingReminderEnabled,
+            dailyReminderHour: dailyTrainingReminderHour,
+            dailyReminderMinute: dailyTrainingReminderMinute,
+            nudgesEnabled: brainTrainingNudgesEnabled
+        ))
+    }
+
+    private func scheduleBrainTrainingNotifications(requestPermission: Bool,
+                                                    revertingDailyReminder: Bool = false,
+                                                    revertingNudges: Bool = false) {
+        brainNotificationTask?.cancel()
+        brainNotificationTask = Task { [weak self] in
+            guard let self else { return }
+            if requestPermission {
+                guard await BrainTrainingNotificationScheduler.requestAuthorization() else {
+                    brainTrainingNotificationError = "Allow notifications for Dayforge in Settings to use brain-training reminders."
+                    if revertingDailyReminder { dailyTrainingReminderEnabled = false }
+                    if revertingNudges { brainTrainingNudgesEnabled = false }
+                    persistBrainTrainingNotificationSettings()
+                    return
+                }
+            } else if await BrainTrainingNotificationScheduler.authorizationStatus() == .denied {
+                brainTrainingNotificationError = "Notifications are turned off for Dayforge in Settings."
+                await BrainTrainingNotificationScheduler.cancel()
+                return
+            }
+
+            do {
+                try await BrainTrainingNotificationScheduler.schedule(settings: BrainTrainingNotificationSettings(
+                    dailyReminderEnabled: dailyTrainingReminderEnabled,
+                    dailyReminderHour: dailyTrainingReminderHour,
+                    dailyReminderMinute: dailyTrainingReminderMinute,
+                    nudgesEnabled: brainTrainingNudgesEnabled
+                ))
+                brainTrainingNotificationError = nil
+            } catch {
+                if !Task.isCancelled {
+                    brainTrainingNotificationError = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func restoreBrainTrainingNotifications() {
+        guard dailyTrainingReminderEnabled || brainTrainingNudgesEnabled else { return }
+        scheduleBrainTrainingNotifications(requestPermission: false)
     }
 
     // MARK: Pulse
@@ -596,6 +936,7 @@ final class AppState: ObservableObject {
     private func restorePairingState() {
         let saved = PairingLocalStore.load()
         motivationHistory = saved.history
+        pairingRestored = true
         guard account != nil else { return }
         pair = saved.pair
         pairSummaries = saved.summaries

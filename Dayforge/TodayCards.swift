@@ -247,6 +247,8 @@ struct HabitsCard: View {
                     .accessibilityLabel("Habit progress")
                     .accessibilityValue("\(Int(app.habitProgress * 100)) percent")
 
+                HabitWeekStrip(habits: app.habits)
+
                 VStack(spacing: 4) {
                     ForEach(app.habits) { habit in
                         HabitRow(habit: habit) {
@@ -280,9 +282,19 @@ struct HabitRow: View {
                         .font(.system(size: 16, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.ink)
                         .strikethrough(habit.isDone, color: Theme.inkSoft)
-                    Text("\(habit.detail) · \(habit.streak) day streak")
-                        .font(.system(size: 12, design: .rounded))
-                        .foregroundStyle(Theme.inkSoft)
+                    HStack(spacing: 4) {
+                        if !habit.detail.isEmpty {
+                            Text("\(habit.detail) ·")
+                        }
+                        if habit.streak > 0 {
+                            Image(systemName: "flame.fill")
+                                .foregroundStyle(habit.isDone ? Theme.clay : Theme.inkSoft)
+                        }
+                        Text(habit.streakText)
+                    }
+                    .font(.system(size: 12, design: .rounded))
+                    .foregroundStyle(Theme.inkSoft)
+                    .lineLimit(1)
                 }
                 Spacer()
                 Image(systemName: habit.isDone ? "checkmark.circle.fill" : "circle")
@@ -295,10 +307,60 @@ struct HabitRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(habit.title), \(habit.detail)")
+        .accessibilityLabel([habit.title, habit.detail, habit.streakText].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityValue(habit.isDone ? "Done" : "Not done")
         .accessibilityHint("Double tap to mark \(habit.isDone ? "not done" : "done")")
         .accessibilityAddTraits(.isToggle)
+    }
+}
+
+/// This week at a glance: one column per day, filled by the share of habits done that day.
+struct HabitWeekStrip: View {
+    var habits: [Habit]
+    var now: Date = Date()
+
+    private let barHeight: CGFloat = 30
+
+    var body: some View {
+        let calendar = HabitHistory.calendar
+        let today = calendar.startOfDay(for: now)
+        HStack(spacing: 8) {
+            ForEach(HabitHistory.week(containing: now, calendar: calendar), id: \.self) { day in
+                let isToday = calendar.isDate(day, inSameDayAs: today)
+                let isFuture = day > today
+                let share = isFuture ? 0 : completion(on: day, calendar: calendar)
+                VStack(spacing: 6) {
+                    Text(day.formatted(.dateTime.weekday(.narrow)))
+                        .font(.system(size: 11, weight: isToday ? .heavy : .semibold, design: .rounded))
+                        .foregroundStyle(isToday ? Theme.ink : Theme.inkSoft)
+                    ZStack(alignment: .bottom) {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(isFuture ? Color.clear : Theme.moss.opacity(0.12))
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Theme.moss)
+                            .frame(height: share > 0 ? max(8, barHeight * share) : 0)
+                    }
+                    .frame(height: barHeight)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(isToday ? Theme.ink.opacity(0.55) : (isFuture ? Theme.hairline : .clear),
+                                          lineWidth: isToday ? 1.5 : 1)
+                    )
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(day.formatted(.dateTime.weekday(.wide)))
+                .accessibilityValue(isFuture ? "Upcoming" : "\(Int((share * 100).rounded())) percent of habits done")
+            }
+        }
+        .animation(.snappy, value: habits)
+    }
+
+    private func completion(on day: Date, calendar: Calendar) -> Double {
+        guard !habits.isEmpty else { return 0 }
+        let key = HabitHistory.key(for: day, calendar: calendar)
+        return Double(habits.filter { $0.doneDays.contains(key) }.count) / Double(habits.count)
     }
 }
 
@@ -339,10 +401,14 @@ struct AlarmCard: View {
                         .font(.system(size: 13, design: .rounded))
                         .foregroundStyle(Theme.inkSoft)
 
-                    Label(alarm.countdownText(), systemImage: alarm.isOn ? "bell.fill" : "bell.slash.fill")
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(alarm.isOn ? Theme.yellow : Theme.inkSoft)
-                        .padding(.top, 2)
+                    // Ticks over each minute so "Rings in 1m" never sits there after it has rung.
+                    TimelineView(.everyMinute) { context in
+                        Label(alarm.isOn && !isRinging ? "Not set to ring yet" : alarm.countdownText(from: context.date),
+                              systemImage: alarm.isOn ? (isRinging ? "bell.fill" : "exclamationmark.triangle.fill") : "bell.slash.fill")
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundStyle(alarm.isOn ? (isRinging ? Theme.yellow : Theme.clay) : Theme.inkSoft)
+                            .padding(.top, 2)
+                    }
                 }
                 Spacer()
                 Toggle("Alarm", isOn: Binding(get: { app.alarm.isOn }, set: { app.setAlarm($0) }))
@@ -350,6 +416,11 @@ struct AlarmCard: View {
                     .tint(Theme.yellow)
                     .accessibilityLabel("Alarm \(alarm.spokenTime), \(alarm.label)")
                     .accessibilityValue(alarm.isOn ? "On" : "Off")
+            }
+
+            if alarm.isOn, let status = app.alarmStatus, status != .scheduled {
+                AlarmStatusNote(status: status)
+                    .transition(.opacity)
             }
         }
         .dayCard()
@@ -365,12 +436,77 @@ struct AlarmCard: View {
     }
 }
 
+extension AlarmCard {
+    /// Until the first check finishes, trust the switch rather than flash a warning.
+    fileprivate var isRinging: Bool {
+        guard let status = app.alarmStatus else { return true }
+        return status == .scheduled
+    }
+}
+
+/// Explains why an alarm that's switched on won't ring, with the one step that fixes it.
+private struct AlarmStatusNote: View {
+    @EnvironmentObject private var app: AppState
+    var status: AlarmScheduler.Status
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(message)
+                .font(.system(size: 13, design: .rounded))
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(action: act) {
+                Label(buttonTitle, systemImage: buttonIcon)
+            }
+            .buttonStyle(SoftButtonStyle(tint: Theme.clay))
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.clay.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var isBlocked: Bool { status == .needsPermission(canAsk: false) }
+
+    private var message: String {
+        let system = AlarmScheduler.usesSystemAlarm
+        switch status {
+        case .needsPermission(canAsk: true):
+            return system ? "Allow Dayforge to set alarms so this one rings, even in silent mode."
+                          : "Allow notifications so this alarm can ring."
+        case .needsPermission(canAsk: false):
+            return system ? "Alarms are off for Dayforge in Settings, so this won't ring."
+                          : "Notifications are off for Dayforge in Settings, so this won't ring."
+        case .failed(let reason):
+            return reason
+        case .scheduled, .off:
+            return ""
+        }
+    }
+
+    private var buttonTitle: String {
+        if isBlocked { return "Open Settings" }
+        if case .failed = status { return "Try again" }
+        return "Allow alarms"
+    }
+
+    private var buttonIcon: String { isBlocked ? "gear" : "bell.badge.fill" }
+
+    private func act() {
+        if isBlocked, let url = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(url)
+        } else {
+            app.scheduleAlarm(askPermission: true)
+        }
+    }
+}
+
 // MARK: Spending
 
 struct SpendingCard: View {
     @EnvironmentObject private var app: AppState
     var onAdd: () -> Void
     @State private var showBudget = false
+    @State private var showHistory = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -402,32 +538,39 @@ struct SpendingCard: View {
                 .animation(.snappy, value: app.monthlySpend)
                 .accessibilityLabel("Spent this month \(app.money(app.monthlySpend))")
 
-            ProgressBar(progress: app.budgetProgress, tint: app.budgetProgress > 0.9 ? Theme.clay : Theme.blue)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Budget used")
-                .accessibilityValue("\(Int(app.budgetProgress * 100)) percent")
+            VStack(alignment: .leading, spacing: 8) {
+                ProgressBar(progress: app.budgetProgress, tint: app.budgetProgress > 0.9 ? Theme.clay : Theme.blue)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Budget used")
+                    .accessibilityValue("\(Int(app.budgetProgress * 100)) percent")
+                Text(budgetLine)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(app.budgetRemaining < 0 ? Theme.clay : Theme.inkSoft)
+            }
 
             if app.recentExpenses.isEmpty {
                 EmptyStateView(icon: "tray", title: "Nothing logged yet", message: "Add your first expense to start the month's total.")
             } else {
                 VStack(spacing: 10) {
+                    HStack {
+                        Text("Recent")
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundStyle(Theme.inkSoft)
+                        Spacer()
+                        Button("See all") { showHistory = true }
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundStyle(Theme.clay)
+                            .accessibilityHint("Shows every expense, with totals by category")
+                    }
                     ForEach(app.recentExpenses) { expense in
-                        HStack(spacing: 12) {
-                            IconBadge(systemName: expense.category.icon, accent: expense.category.accent, size: 36)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(expense.note.isEmpty ? expense.category.title : expense.note)
-                                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(Theme.ink)
-                                Text(expense.category.title)
-                                    .font(.system(size: 12, design: .rounded))
-                                    .foregroundStyle(Theme.inkSoft)
+                        ExpenseRow(expense: expense, showsDate: true)
+                            .contextMenu {
+                                Button(role: .destructive) {
+                                    withAnimation(.snappy) { app.deleteExpense(expense.id) }
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
                             }
-                            Spacer()
-                            Text(app.money(expense.amount))
-                                .font(.system(size: 15, weight: .bold, design: .rounded).monospacedDigit())
-                                .foregroundStyle(Theme.ink)
-                        }
-                        .accessibilityElement(children: .combine)
                     }
                 }
             }
@@ -446,6 +589,19 @@ struct SpendingCard: View {
             .presentationDetents([.medium])
             .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $showHistory) {
+            ExpenseHistorySheet()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
+    }
+
+    private var budgetLine: String {
+        let remaining = app.budgetRemaining
+        if remaining < 0 { return "\(app.money(-remaining)) over budget" }
+        let days = app.daysLeftInMonth
+        let dayText = days == 1 ? "1 day" : "\(days) days"
+        return "\(app.money(remaining)) left · \(dayText) to go"
     }
 }
 
@@ -505,11 +661,13 @@ struct NewsCard: View {
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                     .foregroundStyle(Theme.ink)
                     .multilineTextAlignment(.leading)
-                Text(article.summary)
-                    .font(.system(size: 14, design: .rounded))
-                    .foregroundStyle(Theme.inkSoft)
-                    .multilineTextAlignment(.leading)
-                Label("Read the brief", systemImage: "arrow.up.right")
+                if article.hasInAppBrief {
+                    Text(article.summary)
+                        .font(.system(size: 14, design: .rounded))
+                        .foregroundStyle(Theme.inkSoft)
+                        .multilineTextAlignment(.leading)
+                }
+                Label(article.hasInAppBrief ? "Read the brief" : "Open the article", systemImage: "arrow.up.right")
                     .font(.system(size: 14, weight: .bold, design: .rounded))
                     .foregroundStyle(article.accent.color)
             }
@@ -517,6 +675,6 @@ struct NewsCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("AI news: \(article.title)")
-        .accessibilityHint("Opens the story")
+        .accessibilityHint(article.hasInAppBrief ? "Opens the in-app brief" : "Opens the article and can generate an in-app brief")
     }
 }

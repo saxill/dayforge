@@ -13,19 +13,21 @@ struct ProfileView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
+                pageTitle
                 header
                 accountCard
                 if app.account != nil { teamCard }
-                customizeAvatar
                 customizeTheme
                 customizeToday
-                cloudCard
+                customizeBrainTraining
+                footer
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
             .padding(.bottom, 32)
         }
         .scrollIndicators(.hidden)
+        .statusBarScrim()
         .background(Theme.background.ignoresSafeArea())
         .sheet(isPresented: $showAuth) {
             AuthSheet()
@@ -93,29 +95,81 @@ struct ProfileView: View {
 
     // MARK: Header
 
-    private var header: some View {
-        VStack(spacing: 6) {
-            AvatarView(data: app.profile.avatarData, name: app.profile.name, size: 130)
-            PhotosPicker(selection: $pickedPhoto, matching: .images) {
-                Label(app.profile.avatarData == nil ? "Add a photo" : "Change photo", systemImage: "photo.badge.plus")
-            }
-            .buttonStyle(SoftButtonStyle(tint: Theme.moss))
-            .accessibilityHint("Pick a picture from your photos")
-            if app.profile.avatarData != nil {
-                Button("Remove photo") { app.profile.avatarData = nil }
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.inkSoft)
-            }
-            Text(app.profile.name.isEmpty ? "Your profile" : app.profile.name)
-                .font(Theme.title(28))
-                .foregroundStyle(Theme.ink)
-            Text(app.account?.email ?? "Not signed in")
-                .font(.system(size: 14, design: .rounded))
+    private var pageTitle: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("PROFILE")
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .tracking(1.2)
                 .foregroundStyle(Theme.inkSoft)
+            Text("Make it yours")
+                .font(Theme.title(30))
+                .foregroundStyle(Theme.ink)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 8)
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Photo, name and a few running totals on the theme's gradient, like the Pulse card on Today.
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .center, spacing: 16) {
+                PhotosPicker(selection: $pickedPhoto, matching: .images) {
+                    AvatarView(data: app.profile.avatarData, name: app.profile.name, size: 84)
+                        .overlay(Circle().stroke(.white.opacity(0.85), lineWidth: 3))
+                        .overlay(alignment: .bottomTrailing) {
+                            Image(systemName: "camera.fill")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(Theme.deep)
+                                .frame(width: 28, height: 28)
+                                .background(.white, in: Circle())
+                                .offset(x: 2, y: 2)
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(app.profile.avatarData == nil ? "Add a profile photo" : "Change profile photo")
+                .contextMenu {
+                    if app.profile.avatarData != nil {
+                        Button(role: .destructive) {
+                            withAnimation { app.profile.avatarData = nil }
+                        } label: {
+                            Label("Remove photo", systemImage: "trash")
+                        }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    TextField("Your name",
+                              text: Binding(get: { app.profile.name }, set: { app.profile.name = $0 }),
+                              prompt: Text("Add your name").foregroundStyle(.white.opacity(0.65)))
+                        .font(Theme.title(26))
+                        .foregroundStyle(.white)
+                        .tint(.white)
+                        .textContentType(.name)
+                        .submitLabel(.done)
+                        .accessibilityLabel("Your name")
+                    Label(app.account?.email ?? "Saved on this phone",
+                          systemImage: app.account == nil ? "iphone" : "checkmark.icloud.fill")
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .lineLimit(1)
+                }
+            }
+
+            HStack(spacing: 10) {
+                ProfileStat(value: app.habits.map(\.streak).max() ?? 0, label: "habit streak", icon: "flame.fill")
+                ProfileStat(value: app.focusStreakDays, label: "focus streak", icon: "timer")
+                ProfileStat(value: app.drillRounds, label: "drill rounds", icon: "brain.head.profile")
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            LinearGradient(colors: [Theme.moss, Theme.deep], startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: 28, style: .continuous)
+        )
+        .shadow(color: Theme.deep.opacity(0.25), radius: 16, x: 0, y: 10)
     }
 
     // MARK: Account
@@ -157,14 +211,35 @@ struct ProfileView: View {
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.clay)
                 }
+                Divider().overlay(Theme.hairline)
+                HStack {
+                    Button { Task { await app.signOut() } } label: {
+                        Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
+                    }
+                    .foregroundStyle(Theme.ink)
+                    Spacer()
+                    Button(role: .destructive) { confirmDelete = true } label: {
+                        Text("Delete account")
+                    }
+                    .foregroundStyle(Theme.clay)
+                }
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
             }
             .dayCard()
         } else {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Keep your data safe")
-                    .font(.system(size: 18, weight: .bold, design: .rounded)).foregroundStyle(Theme.ink)
-                Text("Sign in and Dayforge backs up your habits, spending, drill scores, library and settings to your own cloud, then brings them back on any phone you install it on.")
+                HStack(spacing: 12) {
+                    IconBadge(systemName: "icloud.fill", accent: .blue, size: 40)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Keep your data safe")
+                            .font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(Theme.ink)
+                        Text("Back up and sync across phones")
+                            .font(.system(size: 13, design: .rounded)).foregroundStyle(Theme.inkSoft)
+                    }
+                }
+                Text("Sign in and Dayforge backs up your habits, spending, drill scores, library and settings, then brings them back on any phone you install it on.")
                     .font(.system(size: 14, design: .rounded)).foregroundStyle(Theme.inkSoft)
+                    .fixedSize(horizontal: false, vertical: true)
                 Button { showAuth = true } label: { Label("Sign in or create account", systemImage: "person.crop.circle.badge.plus") }
                     .buttonStyle(FilledButtonStyle(tint: Theme.moss))
             }
@@ -189,19 +264,6 @@ struct ProfileView: View {
     }
 
     // MARK: Customise
-
-    private var customizeAvatar: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            SectionHeader(title: "You")
-            TextField("Your name", text: Binding(get: { app.profile.name }, set: { app.profile.name = $0 }))
-                .textContentType(.name)
-                .font(.system(size: 16, design: .rounded))
-                .padding(.horizontal, 14).padding(.vertical, 12)
-                .background(Theme.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .accessibilityLabel("Your name")
-        }
-        .dayCard()
-    }
 
     private var customizeTheme: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -241,34 +303,110 @@ struct ProfileView: View {
                     set: { on in
                         if on { app.profile.hiddenSections.remove(section) } else { app.profile.hiddenSections.insert(section) }
                     })) {
-                    Label(section.title, systemImage: section.icon)
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.ink)
+                    HStack(spacing: 12) {
+                        IconBadge(systemName: section.icon, accent: .moss, size: 32)
+                        Text(section.title)
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Theme.ink)
+                    }
                 }
                 .tint(Theme.moss)
-                .padding(.vertical, 6)
+                .padding(.vertical, 4)
             }
         }
         .dayCard()
     }
 
-    // MARK: Cloud
-
-    private var cloudCard: some View {
+    private var customizeBrainTraining: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "Cloud")
-            Text("Your personal Dayforge data syncs securely when you sign in. The sync service is managed by the app.")
-                .font(.system(size: 13, design: .rounded)).foregroundStyle(Theme.inkSoft)
-            if app.account != nil {
-                HStack(spacing: 10) {
-                    Button { Task { await app.signOut() } } label: { Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right") }
-                        .buttonStyle(SoftButtonStyle(tint: Theme.ink))
-                    Button { confirmDelete = true } label: { Label("Delete account", systemImage: "trash") }
-                        .buttonStyle(SoftButtonStyle(tint: Theme.clay))
-                }
+            SectionHeader(title: "Brain training", trailing: "optional")
+            Text("Notifications stay off until you turn one on. Dayforge schedules them locally and you can change or stop them here at any time.")
+                .font(.system(size: 13, design: .rounded))
+                .foregroundStyle(Theme.inkSoft)
+
+            Toggle(isOn: Binding(
+                get: { app.dailyTrainingReminderEnabled },
+                set: { app.setDailyTrainingReminderEnabled($0) }
+            )) {
+                Label("Daily reminder", systemImage: "calendar.badge.clock")
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.ink)
+            }
+            .tint(Theme.blue)
+
+            if app.dailyTrainingReminderEnabled {
+                DatePicker("Reminder time", selection: Binding(
+                    get: { app.dailyTrainingReminderTime },
+                    set: { app.updateDailyTrainingReminderTime($0) }
+                ), displayedComponents: .hourAndMinute)
+                .font(.system(size: 14, design: .rounded))
+                .tint(Theme.blue)
+                .padding(.leading, 28)
+            }
+
+            Toggle(isOn: Binding(
+                get: { app.brainTrainingNudgesEnabled },
+                set: { app.setBrainTrainingNudgesEnabled($0) }
+            )) {
+                Label("Random brain-training nudges", systemImage: "sparkles")
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.ink)
+            }
+            .tint(Theme.moss)
+
+            Text("Nudges are limited to one per day and arrive at a random daytime time over the next week.")
+                .font(.system(size: 12, design: .rounded))
+                .foregroundStyle(Theme.inkSoft)
+
+            if let error = app.brainTrainingNotificationError {
+                Label(error, systemImage: "bell.slash.fill")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.clay)
             }
         }
         .dayCard()
+    }
+
+    // MARK: Footer
+
+    private var footer: some View {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = info?["CFBundleVersion"] as? String ?? "1"
+        return Text("Dayforge \(version) (\(build))")
+            .font(.system(size: 12, weight: .semibold, design: .rounded))
+            .foregroundStyle(Theme.inkSoft)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 4)
+    }
+}
+
+/// One running total on the profile card.
+private struct ProfileStat: View {
+    var value: Int
+    var label: String
+    var icon: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.white.opacity(0.85))
+            Text("\(value)")
+                .font(Theme.number(24))
+                .foregroundStyle(.white)
+                .contentTransition(.numericText())
+            Text(label)
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.75))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(value) \(label)")
     }
 }
 

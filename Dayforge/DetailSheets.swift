@@ -3,45 +3,123 @@ import UniformTypeIdentifiers
 
 struct ArticleDetailSheet: View {
     var article: AIArticle
+    @EnvironmentObject private var app: AppState
     @Environment(\.dismiss) private var dismiss
+    @State private var displayedArticle: AIArticle
+    @State private var briefLoading = false
+    @State private var briefError: String?
+    /// What the brief is waiting on: the publisher's page, then the AI.
+    @State private var loadingStep = "Reading the article…"
+
+    init(article: AIArticle) {
+        self.article = article
+        _displayedArticle = State(initialValue: article)
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack(spacing: 10) {
-                        IconBadge(systemName: article.icon, accent: article.accent, size: 46)
-                        TagPill(text: article.tag, accent: article.accent)
-                        Text("\(article.minutes) min read")
+                        IconBadge(systemName: displayedArticle.icon, accent: displayedArticle.accent, size: 46)
+                        TagPill(text: displayedArticle.tag, accent: displayedArticle.accent)
+                        Text("\(displayedArticle.minutes) min read")
                             .font(.system(size: 13, weight: .semibold, design: .rounded))
                             .foregroundStyle(Theme.inkSoft)
                     }
 
-                    Text(article.title)
+                    Text(displayedArticle.title)
                         .font(Theme.title(28))
                         .foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
 
-                    Text(article.summary)
-                        .font(.system(size: 17, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.inkSoft)
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "sparkles")
+                                .foregroundStyle(displayedArticle.accent.color)
+                            Text("Briefing")
+                                .font(.system(size: 15, weight: .bold, design: .rounded))
+                                .foregroundStyle(Theme.ink)
+                            Spacer()
+                            if displayedArticle.hasInAppBrief {
+                                Text("AI summary")
+                                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(Theme.inkSoft)
+                            }
+                        }
+                        if displayedArticle.hasInAppBrief {
+                            Text(displayedArticle.summary)
+                                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                                .foregroundStyle(Theme.inkSoft)
+                                .fixedSize(horizontal: false, vertical: true)
 
-                    Divider()
+                            if !displayedArticle.keyPoints.isEmpty {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    ForEach(Array(displayedArticle.keyPoints.enumerated()), id: \.offset) { _, point in
+                                        Label(point, systemImage: "circle.fill")
+                                            .font(.system(size: 14, design: .rounded))
+                                            .foregroundStyle(Theme.ink)
+                                            .labelStyle(KeyPointLabelStyle())
+                                    }
+                                }
+                                .padding(.top, 2)
+                            }
+                        } else if briefLoading {
+                            HStack(spacing: 10) {
+                                ProgressView()
+                                Text(loadingStep)
+                                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(Theme.inkSoft)
+                                    .contentTransition(.opacity)
+                            }
+                            .accessibilityElement(children: .combine)
+                        } else {
+                            Text(briefError == nil ? "A short AI summary of this story, with the key points." : "Couldn't write a brief right now.")
+                                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                .foregroundStyle(Theme.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if let briefError {
+                                Text(briefError)
+                                    .font(.system(size: 13, design: .rounded))
+                                    .foregroundStyle(Theme.inkSoft)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Button {
+                                Task { await loadBrief() }
+                            } label: {
+                                Label(briefError == nil ? "Write a brief" : "Try again", systemImage: "sparkles")
+                            }
+                            .buttonStyle(SoftButtonStyle(tint: displayedArticle.accent.color))
+                        }
+                    }
+                    .dayCard(padding: 16)
 
-                    ForEach(Array(article.paragraphs.enumerated()), id: \.offset) { _, paragraph in
-                        Text(paragraph)
-                            .font(.system(size: 17, design: .serif))
-                            .lineSpacing(5)
-                            .foregroundStyle(Theme.ink)
-                            .fixedSize(horizontal: false, vertical: true)
+                    if !displayedArticle.paragraphs.isEmpty {
+                        SectionHeader(title: "Article", trailing: "Full text")
+                            .padding(.top, 2)
+
+                        ForEach(Array(displayedArticle.paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                            Text(paragraph)
+                                .font(.system(size: 17, design: .serif))
+                                .lineSpacing(5)
+                                .foregroundStyle(Theme.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
 
-                    Text("Sample story written for Dayforge. Not real news.")
-                        .font(.system(size: 12, design: .rounded))
-                        .foregroundStyle(Theme.inkSoft)
+                    if let sourceURL = displayedArticle.sourceURL {
+                        Link(destination: sourceURL) {
+                            Label("Open source\(displayedArticle.sourceName.map { " · \($0)" } ?? "")", systemImage: "arrow.up.right")
+                        }
+                        .buttonStyle(SoftButtonStyle(tint: Theme.moss))
                         .padding(.top, 8)
+                    } else {
+                        Text("Sample story written for Dayforge. Not real news.")
+                            .font(.system(size: 12, design: .rounded))
+                            .foregroundStyle(Theme.inkSoft)
+                            .padding(.top, 8)
+                    }
                 }
                 .padding(22)
             }
@@ -51,6 +129,40 @@ struct ArticleDetailSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
+        }
+        .task { await loadBrief() }
+    }
+
+    @MainActor
+    private func loadBrief() async {
+        guard !displayedArticle.hasInAppBrief, !briefLoading else { return }
+        briefLoading = true
+        defer { briefLoading = false }
+
+        do {
+            if displayedArticle.paragraphs.isEmpty {
+                loadingStep = "Reading the article…"
+                displayedArticle = try await app.loadPublisherContent(for: displayedArticle)
+            }
+            if displayedArticle.hasInAppBrief { return }
+            withAnimation { loadingStep = "Writing your brief…" }
+            displayedArticle = try await app.requestBrief(for: displayedArticle)
+            briefError = nil
+        } catch {
+            if !Task.isCancelled {
+                briefError = error.localizedDescription
+            }
+        }
+    }
+}
+
+private struct KeyPointLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            configuration.icon
+                .font(.system(size: 5))
+                .padding(.top, 6)
+            configuration.title
         }
     }
 }

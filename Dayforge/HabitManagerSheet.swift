@@ -122,8 +122,7 @@ struct HabitManagerSheet: View {
 }
 
 private struct HabitEditorSheet: View {
-    let habitID: String
-    let initialStreak: Int
+    let original: Habit
     let isNew: Bool
     var onSave: (Habit) -> Void
     var onDelete: (String) -> Void
@@ -135,11 +134,12 @@ private struct HabitEditorSheet: View {
     @State private var accent: Accent
     @State private var isDone: Bool
 
-    private let icons = ["checkmark.circle.fill", "drop.fill", "figure.walk", "book.fill", "pencil.line", "heart.fill", "moon.stars.fill", "figure.run"]
+    private let icons = ["checkmark.circle.fill", "drop.fill", "figure.walk", "book.fill", "pencil.line", "heart.fill",
+                         "moon.stars.fill", "figure.run", "dumbbell.fill", "leaf.fill", "brain.head.profile", "fork.knife",
+                         "bed.double.fill", "sun.max.fill", "music.note", "pills.fill"]
 
     init(habit: Habit, onSave: @escaping (Habit) -> Void, onDelete: @escaping (String) -> Void) {
-        habitID = habit.id
-        initialStreak = habit.streak
+        original = habit
         isNew = habit.title.isEmpty
         self.onSave = onSave
         self.onDelete = onDelete
@@ -184,7 +184,7 @@ private struct HabitEditorSheet: View {
 
                     if !isNew {
                         Button(role: .destructive) {
-                            onDelete(habitID)
+                            onDelete(original.id)
                             dismiss()
                         } label: {
                             Label("Delete habit", systemImage: "trash")
@@ -289,9 +289,14 @@ private struct HabitEditorSheet: View {
 
     private func save() {
         guard canSave else { return }
-        onSave(Habit(id: habitID, title: trimmedTitle,
-                     detail: detail.trimmingCharacters(in: .whitespacesAndNewlines), icon: icon,
-                     accent: accent, streak: initialStreak, isDone: isDone))
+        // Start from the original so the habit keeps its completion history.
+        var habit = original
+        habit.title = trimmedTitle
+        habit.detail = detail.trimmingCharacters(in: .whitespacesAndNewlines)
+        habit.icon = icon
+        habit.accent = accent
+        habit.isDone = isDone
+        onSave(habit)
         dismiss()
     }
 }

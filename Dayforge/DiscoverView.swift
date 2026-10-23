@@ -48,6 +48,8 @@ struct DiscoverView: View {
             .animation(.snappy, value: segment)
         }
         .scrollIndicators(.hidden)
+        .refreshable { await app.refreshNews() }
+        .statusBarScrim()
         .background(Theme.background.ignoresSafeArea())
         .sheet(item: $selectedArticle) { article in
             ArticleDetailSheet(article: article)
@@ -64,8 +66,16 @@ struct DiscoverView: View {
     @ViewBuilder
     private var aiBrief: some View {
         if app.articles.isEmpty {
-            EmptyStateView(icon: "newspaper", title: "No stories yet", message: "Check back later for the next AI brief.")
-                .dayCard()
+            VStack(spacing: 12) {
+                EmptyStateView(icon: "newspaper", title: "No stories yet", message: "Check back later for the next AI brief.")
+                Button {
+                    Task { await app.refreshNews() }
+                } label: {
+                    Label("Refresh AI news", systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(SoftButtonStyle(tint: Theme.moss))
+            }
+            .dayCard()
         } else {
             VStack(spacing: 14) {
                 ForEach(app.articles) { article in
@@ -76,8 +86,32 @@ struct DiscoverView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(article.title). \(article.tag). \(article.minutes) minute read.")
-                    .accessibilityHint("Opens the story")
+                    .accessibilityHint(article.hasInAppBrief ? "Opens the in-app brief" : "Opens the article and can generate an in-app brief")
                 }
+            }
+
+            if app.newsLoading {
+                Label("Refreshing AI news…", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Theme.inkSoft)
+                    .frame(maxWidth: .infinity, alignment: .center)
+            } else if let error = app.newsError {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Showing the last saved brief", systemImage: "wifi.slash")
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(Theme.ink)
+                    Text(error)
+                        .font(.system(size: 12, design: .rounded))
+                        .foregroundStyle(Theme.inkSoft)
+                        .lineLimit(2)
+                    Button {
+                        Task { await app.refreshNews() }
+                    } label: {
+                        Label("Try again", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(SoftButtonStyle(tint: Theme.moss))
+                }
+                .dayCard(padding: 14)
             }
         }
     }
@@ -101,6 +135,13 @@ struct ArticleRow: View {
                     .foregroundStyle(Theme.ink)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
+                if article.hasInAppBrief {
+                    Text(article.summary)
+                        .font(.system(size: 13, design: .rounded))
+                        .foregroundStyle(Theme.inkSoft)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(3)
+                }
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right")

@@ -6,8 +6,124 @@ struct Habit: Identifiable, Hashable, Codable {
     var detail: String
     var icon: String
     var accent: Accent
+    /// Worked out from `doneDays`; stored so the widget and older saves can read it.
     var streak: Int
+    /// Whether today is in `doneDays`; stored for the same reason.
     var isDone: Bool
+    /// Days this habit was completed, as "yyyy-MM-dd" keys, oldest first.
+    var doneDays: [String] = []
+
+    /// About a year of history: enough for streaks and the week strip, small enough to sync.
+    static let historyLimit = 400
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, detail, icon, accent, streak, isDone, doneDays
+    }
+}
+
+extension Habit {
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        title = try values.decode(String.self, forKey: .title)
+        detail = try values.decode(String.self, forKey: .detail)
+        icon = try values.decode(String.self, forKey: .icon)
+        accent = try values.decode(Accent.self, forKey: .accent)
+        streak = try values.decode(Int.self, forKey: .streak)
+        isDone = try values.decode(Bool.self, forKey: .isDone)
+        if let days = try values.decodeIfPresent([String].self, forKey: .doneDays) {
+            doneDays = days
+        } else {
+            // Saves from before history existed only knew "done" and a streak count.
+            doneDays = HabitHistory.migratedDays(isDone: isDone, streak: streak)
+        }
+    }
+
+    /// Lines `isDone` and `streak` up with the history for the given day.
+    mutating func refresh(on date: Date = Date(), calendar: Calendar = HabitHistory.calendar) {
+        isDone = doneDays.contains(HabitHistory.key(for: date, calendar: calendar))
+        streak = HabitHistory.streak(doneDays: doneDays, on: date, calendar: calendar)
+    }
+
+    mutating func setDone(_ done: Bool, on date: Date = Date(), calendar: Calendar = HabitHistory.calendar) {
+        let key = HabitHistory.key(for: date, calendar: calendar)
+        if done {
+            if !doneDays.contains(key) {
+                doneDays.append(key)
+                doneDays.sort()
+            }
+        } else {
+            doneDays.removeAll { $0 == key }
+        }
+        if doneDays.count > Self.historyLimit {
+            doneDays.removeFirst(doneDays.count - Self.historyLimit)
+        }
+        refresh(on: date, calendar: calendar)
+    }
+
+    var streakText: String {
+        switch streak {
+        case 0: return "No streak yet"
+        case 1: return "1 day streak"
+        default: return "\(streak) day streak"
+        }
+    }
+}
+
+/// Day arithmetic for habit history. Keys use the same "yyyy-MM-dd" format as the rest of the app.
+enum HabitHistory {
+    /// Gregorian like every other day key in the app, but in the phone's time zone and with its first weekday.
+    static var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        calendar.firstWeekday = Calendar.current.firstWeekday
+        return calendar
+    }
+
+    static func key(for date: Date, calendar: Calendar = HabitHistory.calendar) -> String {
+        DayforgeDayKey.key(for: date, calendar: calendar)
+    }
+
+    /// The key for the day `daysBefore` days earlier than `date` (1 is yesterday).
+    static func key(for date: Date, daysBefore: Int, calendar: Calendar = HabitHistory.calendar) -> String {
+        let day = calendar.date(byAdding: .day, value: -daysBefore, to: calendar.startOfDay(for: date)) ?? date
+        return key(for: day, calendar: calendar)
+    }
+
+    /// Consecutive completed days ending today. An unfinished today doesn't break the streak until it's over.
+    static func streak(doneDays: [String], on date: Date = Date(), calendar: Calendar = HabitHistory.calendar) -> Int {
+        let done = Set(doneDays)
+        var day = calendar.startOfDay(for: date)
+        if !done.contains(key(for: day, calendar: calendar)) {
+            guard let yesterday = calendar.date(byAdding: .day, value: -1, to: day) else { return 0 }
+            day = yesterday
+        }
+        var count = 0
+        while done.contains(key(for: day, calendar: calendar)) {
+            count += 1
+            guard let previous = calendar.date(byAdding: .day, value: -1, to: day) else { break }
+            day = previous
+        }
+        return count
+    }
+
+    /// The seven days of the week containing `date`, in the calendar's own week order.
+    static func week(containing date: Date = Date(), calendar: Calendar = HabitHistory.calendar) -> [Date] {
+        guard let start = calendar.dateInterval(of: .weekOfYear, for: date)?.start else { return [] }
+        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+    }
+
+    /// Rebuilds history for a habit saved before `doneDays` existed: today if it was ticked,
+    /// plus enough earlier days to keep its streak.
+    static func migratedDays(isDone: Bool, streak: Int, on date: Date = Date(), calendar: Calendar = HabitHistory.calendar) -> [String] {
+        let today = calendar.startOfDay(for: date)
+        let count = max(streak, isDone ? 1 : 0)
+        guard count > 0 else { return [] }
+        let lastDay = isDone ? 0 : -1
+        return (0..<min(count, Habit.historyLimit)).reversed().compactMap { back in
+            calendar.date(byAdding: .day, value: lastDay - back, to: today).map { key(for: $0, calendar: calendar) }
+        }
+    }
 }
 
 struct Alarm: Hashable, Codable {
@@ -27,18 +143,15 @@ struct Alarm: Hashable, Codable {
 
     var spokenTime: String { "\(clockText) \(periodText)" }
 
-    /// "Rings in 7h 12m" for the next occurrence, or "Off".
+    /// "Rings in 7h 12m" for the next occurrence on one of its repeat days, or "Off".
     func countdownText(from now: Date = Date(), calendar: Calendar = .current) -> String {
         guard isOn else { return "Off" }
-        var parts = DateComponents()
-        parts.hour = hour
-        parts.minute = minute
-        guard let next = calendar.nextDate(after: now, matching: parts, matchingPolicy: .nextTime) else { return "On" }
-        let minutes = max(1, Int(next.timeIntervalSince(now) / 60))
-        let h = minutes / 60
-        let m = minutes % 60
-        if h == 0 { return "Rings in \(m)m" }
-        return "Rings in \(h)h \(m)m"
+        guard let next = nextFire(after: now, calendar: calendar) else { return "On" }
+        return AlarmTiming.countdownText(to: next, from: now)
+    }
+
+    func nextFire(after now: Date = Date(), calendar: Calendar = .current) -> Date? {
+        AlarmTiming.nextFire(hour: hour, minute: minute, repeatText: repeatText, after: now, calendar: calendar)
     }
 }
 
@@ -129,10 +242,47 @@ struct AIArticle: Identifiable, Hashable {
     var tag: String
     var title: String
     var summary: String
+    var keyPoints: [String] = []
     var paragraphs: [String]
     var minutes: Int
     var accent: Accent
     var icon: String
+    var sourceURL: URL? = nil
+    var sourceName: String? = nil
+
+    var hasInAppBrief: Bool {
+        !summary.isEmpty
+    }
+}
+
+extension AIArticle {
+    init(newsArticle: DayforgeNewsArticle) {
+        self.init(id: newsArticle.id,
+                   tag: newsArticle.tag,
+                   title: newsArticle.title,
+                   summary: newsArticle.summary,
+                   keyPoints: newsArticle.keyPoints,
+                   // Older builds saved menus and banners along with the story; drop them here too.
+                   paragraphs: DayforgeNewsHTMLParser.cleanParagraphs(newsArticle.paragraphs),
+                  minutes: newsArticle.minutes,
+                  accent: Accent(rawValue: newsArticle.accent) ?? .blue,
+                  icon: newsArticle.icon,
+                  sourceURL: newsArticle.sourceURL.flatMap(URL.init(string:)),
+                  sourceName: newsArticle.sourceName)
+    }
+
+    var newsArticle: DayforgeNewsArticle {
+        DayforgeNewsArticle(id: id,
+                            tag: tag,
+                            title: title,
+                            brief: hasInAppBrief ? DayforgeNewsBrief(summary: summary, keyPoints: keyPoints) : nil,
+                            paragraphs: paragraphs,
+                            minutes: minutes,
+                            accent: accent.rawValue,
+                            icon: icon,
+                            sourceURL: sourceURL?.absoluteString,
+                            sourceName: sourceName)
+    }
 }
 
 enum MangaArtStyle: String, CaseIterable, Hashable {

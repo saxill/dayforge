@@ -3,6 +3,15 @@ import Foundation
 // These snapshots deliberately use only Codable value types. The widget extension can read them safely
 // from the App Group without importing AppState, FocusTimer, Theme, or any other app-only type.
 
+enum DayforgeDayKey {
+    static var today: String { key(for: Date()) }
+
+    static func key(for date: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> String {
+        let components = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", components.year ?? 0, components.month ?? 0, components.day ?? 0)
+    }
+}
+
 enum FocusWidgetPhase: String, Codable, Hashable {
     case idle
     case running
@@ -55,11 +64,28 @@ struct HabitsWidgetSnapshot: Codable, Equatable {
     var completed: Int
     var total: Int
     var items: [HabitWidgetItem]
+    /// The day the ticks belong to ("yyyy-MM-dd"). Older snapshots have none.
+    var day: String? = nil
 
     static let empty = HabitsWidgetSnapshot(completed: 0, total: 0, items: [])
 
     var progress: Double {
         total == 0 ? 0 : min(1, max(0, Double(completed) / Double(total)))
+    }
+
+    /// The snapshot as it should read on `date`: ticks saved on an earlier day are cleared,
+    /// so the widget starts fresh at midnight even if the app hasn't been opened.
+    func asOf(_ date: Date) -> HabitsWidgetSnapshot {
+        guard let day, day != DayforgeDayKey.key(for: date) else { return self }
+        var fresh = self
+        fresh.items = items.map { item in
+            var item = item
+            item.isDone = false
+            return item
+        }
+        fresh.completed = 0
+        fresh.day = DayforgeDayKey.key(for: date)
+        return fresh
     }
 }
 
@@ -81,11 +107,43 @@ struct AlarmWidgetSnapshot: Codable, Equatable {
 
     func countdownText(from now: Date = Date(), calendar: Calendar = .current) -> String {
         guard isOn else { return "Off" }
-        var parts = DateComponents()
-        parts.hour = hour
-        parts.minute = minute
-        guard let next = calendar.nextDate(after: now, matching: parts, matchingPolicy: .nextTime) else { return "On" }
-        let minutes = max(1, Int(next.timeIntervalSince(now) / 60))
+        guard let next = AlarmTiming.nextFire(hour: hour, minute: minute, repeatText: repeatText,
+                                              after: now, calendar: calendar) else { return "On" }
+        return AlarmTiming.countdownText(to: next, from: now)
+    }
+}
+
+/// When the alarm next rings, honouring its repeat days. Shared by the app and the widget.
+enum AlarmTiming {
+    /// Calendar weekdays (1 is Sunday) the alarm rings on. "Once" rings on the next matching day.
+    static func weekdays(forRepeatText repeatText: String) -> Set<Int> {
+        switch repeatText.lowercased() {
+        case "mon to fri", "weekdays": return [2, 3, 4, 5, 6]
+        case "weekends": return [1, 7]
+        default: return Set(1...7)
+        }
+    }
+
+    static func nextFire(hour: Int, minute: Int, repeatText: String,
+                         after now: Date = Date(), calendar: Calendar = .current) -> Date? {
+        let days = weekdays(forRepeatText: repeatText)
+        let today = calendar.startOfDay(for: now)
+        for offset in 0...7 {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today),
+                  days.contains(calendar.component(.weekday, from: day)),
+                  let fire = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day),
+                  fire > now else { continue }
+            return fire
+        }
+        return nil
+    }
+
+    /// "Rings in 7h 12m", or "Rings Mon 6:30" style when it's more than a day away.
+    static func countdownText(to fire: Date, from now: Date) -> String {
+        let minutes = max(1, Int(fire.timeIntervalSince(now) / 60))
+        if minutes >= 24 * 60 {
+            return "Rings \(fire.formatted(.dateTime.weekday(.abbreviated).hour().minute()))"
+        }
         let hours = minutes / 60
         let remainder = minutes % 60
         if hours == 0 { return "Rings in \(remainder)m" }
@@ -101,10 +159,42 @@ struct AIBriefWidgetSnapshot: Codable, Equatable {
     var icon: String
 
     static let empty = AIBriefWidgetSnapshot(tag: "Daily brief",
-                                             title: "A useful idea for today",
-                                             summary: "Open Dayforge for a short, curated read.",
-                                             minutes: 3,
-                                             icon: "sparkles")
+                                              title: "A useful idea for today",
+                                              summary: "Open Dayforge for a short, curated read.",
+                                              minutes: 3,
+                                              icon: "sparkles")
+}
+
+struct BrainTrainingWidgetSnapshot: Codable, Equatable {
+    var dailyDate: String?
+    var dailyScore: Int?
+    var dailyStreak: Int
+    var bestSprint: Int?
+    var bestMarathon: Int?
+    var rounds: Int
+
+    static let empty = BrainTrainingWidgetSnapshot(dailyDate: nil,
+                                                    dailyScore: nil,
+                                                    dailyStreak: 0,
+                                                    bestSprint: nil,
+                                                    bestMarathon: nil,
+                                                    rounds: 0)
+
+    var playedDailyToday: Bool { dailyDate == DayforgeDayKey.today }
+
+    /// The Daily streak as of today: it only survives if the last Daily was today or yesterday.
+    var currentDailyStreak: Int {
+        guard let dailyDate else { return 0 }
+        let calendar = Calendar(identifier: .gregorian)
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: Date()))
+            .map { DayforgeDayKey.key(for: $0, calendar: calendar) }
+        return dailyDate == DayforgeDayKey.today || dailyDate == yesterday ? dailyStreak : 0
+    }
+
+    var dailyStatus: String {
+        guard playedDailyToday, let dailyScore else { return "Daily ready" }
+        return "Daily \(dailyScore)/15"
+    }
 }
 
 private enum DayforgeWidgetStorage {
@@ -145,7 +235,13 @@ enum AlarmWidgetStore {
 
 enum AIBriefWidgetStore {
     static var snapshot: AIBriefWidgetSnapshot {
-        get { DayforgeWidgetStorage.read(AIBriefWidgetSnapshot.self, key: "aiBriefWidgetSnapshot", fallback: .empty) }
-        set { DayforgeWidgetStorage.write(newValue, key: "aiBriefWidgetSnapshot") }
+        DayforgeNewsStore.snapshot.widgetSnapshot
+    }
+}
+
+enum BrainTrainingWidgetStore {
+    static var snapshot: BrainTrainingWidgetSnapshot {
+        get { DayforgeWidgetStorage.read(BrainTrainingWidgetSnapshot.self, key: "brainTrainingWidgetSnapshot", fallback: .empty) }
+        set { DayforgeWidgetStorage.write(newValue, key: "brainTrainingWidgetSnapshot") }
     }
 }

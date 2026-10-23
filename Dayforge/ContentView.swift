@@ -7,6 +7,7 @@ enum AppTab: Hashable {
 struct ContentView: View {
     @StateObject private var app = AppState()
     @State private var tab: AppTab = .today
+    @State private var showBrainTraining = false
     @Environment(\.scenePhase) private var scenePhase
     @State private var showSplash = true
 
@@ -28,7 +29,7 @@ struct ContentView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            TodayView(goToFocus: { tab = .focus }, goToProfile: { tab = .profile })
+            TodayView(goToFocus: { tab = .focus }, goToProfile: { tab = .profile }, showBrainTraining: $showBrainTraining)
                 .tabItem { Label("Today", systemImage: "sun.max.fill") }
                 .tag(AppTab.today)
 
@@ -41,7 +42,14 @@ struct ContentView: View {
                 .tag(AppTab.discover)
 
             ProfileView()
-                .tabItem { Label("Profile", systemImage: "person.crop.circle.fill") }
+                .tabItem {
+                    // Your photo when you've added one; the generic person otherwise.
+                    if let avatar = TabBarAvatar.image(from: app.profile.avatarData, selected: tab == .profile, ring: Theme.moss) {
+                        Label { Text("Profile") } icon: { Image(uiImage: avatar) }
+                    } else {
+                        Label("Profile", systemImage: "person.crop.circle.fill")
+                    }
+                }
                 .tag(AppTab.profile)
         }
         .id(app.profile.theme)
@@ -50,6 +58,8 @@ struct ContentView: View {
         .overlay { if showSplash { splash } }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                app.refreshForToday()
+                app.recheckAlarmIfBlocked()
                 app.drainPending()
                 if app.requestAddExpense { tab = .today }
                 if app.account != nil {
@@ -59,6 +69,15 @@ struct ContentView: View {
                     }
                 }
             }
+        }
+        // Midnight while the app is open: clear yesterday's ticks and start today's totals.
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            app.refreshForToday()
+        }
+        .onOpenURL { url in
+            guard url.scheme == "dayforge", url.host == "brain-training" else { return }
+            tab = .today
+            showBrainTraining = true
         }
         .task {
             try? await Task.sleep(nanoseconds: 900_000_000)

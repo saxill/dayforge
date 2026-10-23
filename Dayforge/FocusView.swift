@@ -24,6 +24,7 @@ struct FocusView: View {
             .padding(.bottom, 32)
         }
         .scrollIndicators(.hidden)
+        .statusBarScrim()
         .background(Theme.background.ignoresSafeArea())
         .sheet(isPresented: $showBrain) {
             BrainTrainingSheet()
