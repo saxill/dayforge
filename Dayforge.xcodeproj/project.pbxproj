@@ -17,6 +17,7 @@
 		4800BD98C6174B055E480807 /* BudgetSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFEE5F80A7B73F5773796066 /* BudgetSheet.swift */; };
 		4B46EF913F16D5620722893B /* HabitManagerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6883E292A73AB45F4229694 /* HabitManagerSheet.swift */; };
 		54ACBAD4D3A11FB8CC707B80 /* BrainTrainingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68C0B90126C901B160132C8C /* BrainTrainingTests.swift */; };
+		55988263E0B4F5F4DEC6F031 /* AlarmRingingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26C69F196EB39D09F71B784C /* AlarmRingingView.swift */; };
 		5734292EA4A4D6BBDF6ABB3A /* BrainTrainingNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = E26E242086BEFAA277DCDC9F /* BrainTrainingNotifications.swift */; };
 		58B5DC82895BB6D77BD8C713 /* MangaShelfView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 095DCE397227B7A78D03EC88 /* MangaShelfView.swift */; };
 		5E8629D44517B5AFE0A0E54E /* TodayCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F5CE072D5BAE3ADB700DDD3 /* TodayCards.swift */; };
@@ -104,6 +105,7 @@
 		1364DEA96A9FFBEC5EEDAF68 /* Shortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shortcuts.swift; sourceTree = "<group>"; };
 		17DF0A06E1288458695667C7 /* DayforgeTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = DayforgeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		219C28F70C20396C71F14EA4 /* Dayforge.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Dayforge.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		26C69F196EB39D09F71B784C /* AlarmRingingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmRingingView.swift; sourceTree = "<group>"; };
 		2F5CE072D5BAE3ADB700DDD3 /* TodayCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayCards.swift; sourceTree = "<group>"; };
 		34858E23304A30405C4B961F /* MangaPinPublic.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = MangaPinPublic.json; sourceTree = "<group>"; };
 		40B77250E3438EC2001A880E /* Finance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Finance.swift; sourceTree = "<group>"; };
@@ -177,6 +179,7 @@
 			children = (
 				74A074E5414A48699018D1AF /* AddExpenseSheet.swift */,
 				F28CC13DDC791AAE5228D95A /* AlarmEditorSheet.swift */,
+				26C69F196EB39D09F71B784C /* AlarmRingingView.swift */,
 				F3D9E637289D350CE8850FF8 /* AlarmScheduler.swift */,
 				0837BFD4820A0A5C5E610F8A /* AppState.swift */,
 				CFA0A1BD967B3D45DEB36282 /* Assets.xcassets */,
@@ -408,6 +411,7 @@
 			files = (
 				A0617C4BFC28620A7A4448B5 /* AddExpenseSheet.swift in Sources */,
 				3AD4800437F6F9BB44BCB73D /* AlarmEditorSheet.swift in Sources */,
+				55988263E0B4F5F4DEC6F031 /* AlarmRingingView.swift in Sources */,
 				DAA118F554A637E36F68754F /* AlarmScheduler.swift in Sources */,
 				6EE0861F71FC202B63325F77 /* AppState.swift in Sources */,
 				81BDBE8AF1B79A69403303C5 /* Avatar.swift in Sources */,

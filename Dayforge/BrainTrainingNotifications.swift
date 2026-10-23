@@ -145,7 +145,15 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        // With the app open, the ringing screen takes over from the alarm's companion notification.
+        if AlarmScheduler.isCompanion(notification.request.identifier) {
+            await MainActor.run {
+                pendingRoute = "alarm"
+                NotificationCenter.default.post(name: Self.openRoute, object: "alarm")
+            }
+            return []
+        }
+        return [.banner, .list, .sound]
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,

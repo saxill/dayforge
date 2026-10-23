@@ -8,6 +8,9 @@ final class AppState: ObservableObject {
     /// Whether the alarm is set to ring on this phone. Nil until the first check finishes.
     @Published private(set) var alarmStatus: AlarmScheduler.Status?
     private var alarmTask: Task<Void, Never>?
+    /// True while the system alarm is going off; Dayforge then shows its own ringing screen.
+    @Published var alarmIsRinging = false
+    private var alarmWatchTask: Task<Void, Never>?
     @Published var expenses: [Expense] = [] {
         didSet { publishFinance() }
     }
@@ -108,6 +111,9 @@ final class AppState: ObservableObject {
         if !loadLibrary() { seedFromBundledBackup() }
         startCloud()
         scheduleAlarm(askPermission: false)
+        alarmWatchTask = AlarmScheduler.watchRinging { [weak self] ringing in
+            self?.alarmIsRinging = ringing
+        }
         restorePairingState()
         clearRetiredDemoData()
         refreshForToday()
@@ -211,6 +217,17 @@ final class AppState: ObservableObject {
                 UserDefaults.standard.removeObject(forKey: Self.onceAlarmFireKey)
             }
         }
+    }
+
+    /// Checks the system alarm directly, for when the app was suspended while it started or stopped.
+    func refreshAlarmRinging() {
+        alarmIsRinging = AlarmScheduler.isRinging
+    }
+
+    func stopRingingAlarm() {
+        AlarmScheduler.stopRinging()
+        alarmIsRinging = false
+        retireRungOnceAlarm(now: Date().addingTimeInterval(1))
     }
 
     /// After a trip to Settings, see whether the alarm can ring now.

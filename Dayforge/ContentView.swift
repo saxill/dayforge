@@ -58,6 +58,7 @@ struct ContentView: View {
         .overlay { if showSplash { splash } }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                app.refreshAlarmRinging()
                 app.refreshForToday()
                 app.recheckAlarmIfBlocked()
                 app.drainPending()
@@ -73,6 +74,10 @@ struct ContentView: View {
         // Midnight while the app is open: clear yesterday's ticks and start today's totals.
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
             app.refreshForToday()
+        }
+        .fullScreenCover(isPresented: $app.alarmIsRinging) {
+            AlarmRingingView()
+                .environmentObject(app)
         }
         .onReceive(NotificationCenter.default.publisher(for: NotificationRouter.openRoute)) { _ in
             openPendingRoute()
@@ -91,9 +96,15 @@ struct ContentView: View {
 
     /// Opens what a tapped notification points to.
     private func openPendingRoute() {
-        guard NotificationRouter.shared.takePendingRoute() == "brain-training" else { return }
-        tab = .today
-        showBrainTraining = true
+        switch NotificationRouter.shared.takePendingRoute() {
+        case "brain-training":
+            tab = .today
+            showBrainTraining = true
+        case "alarm":
+            app.refreshAlarmRinging()
+        default:
+            break
+        }
     }
 }
 
