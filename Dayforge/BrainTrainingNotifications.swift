@@ -143,26 +143,36 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
         return pendingRoute
     }
 
+    // These use the completion-handler forms on purpose. With the `async` forms, Swift calls the
+    // system's completion handler from a background thread once the body finishes; for a tapped
+    // notification UIKit asserts that's the main thread and aborts the app (it opened, then quit).
+
     func userNotificationCenter(_ center: UNUserNotificationCenter,
-                                willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+                                willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         // With the app open, the ringing screen takes over from the alarm's companion notification.
-        if AlarmScheduler.isCompanion(notification.request.identifier) {
-            await MainActor.run {
-                pendingRoute = "alarm"
-                NotificationCenter.default.post(name: Self.openRoute, object: "alarm")
-            }
-            return []
+        let isCompanion = AlarmScheduler.isCompanion(notification.request.identifier)
+        DispatchQueue.main.async {
+            if isCompanion { self.open("alarm") }
+            completionHandler(isCompanion ? [] : [.banner, .list, .sound])
         }
-        return [.banner, .list, .sound]
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,
-                                didReceive response: UNNotificationResponse) async {
-        guard let route = response.notification.request.content.userInfo["dayforgeRoute"] as? String else { return }
-        await MainActor.run {
-            pendingRoute = route
-            NotificationCenter.default.post(name: Self.openRoute, object: route)
+                                didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let route = response.notification.request.content.userInfo["dayforgeRoute"] as? String
+        DispatchQueue.main.async {
+            if let route { self.open(route) }
+            completionHandler()
         }
+    }
+
+    /// Keeps the route for a UI that isn't listening yet (a launch from the notification) and tells
+    /// one that is.
+    private func open(_ route: String) {
+        pendingRoute = route
+        NotificationCenter.default.post(name: Self.openRoute, object: route)
     }
 }
 
