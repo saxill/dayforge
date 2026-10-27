@@ -28,8 +28,9 @@ struct BrainTrainingSheet: View {
                     DrillGameView(engine: engine, quit: quit)
                 }
             case .result(let result):
+                // The Daily is one set a day, so it has no replay.
                 DrillResultView(result: result,
-                                again: { begin(result.mode, lastOps, lastLevel) },
+                                again: result.mode == .daily ? nil : { begin(result.mode, lastOps, lastLevel) },
                                 done: { phase = .home })
             }
         }
@@ -112,7 +113,9 @@ struct DrillHomeView: View {
 
                 VStack(spacing: 12) {
                     ForEach(DrillMode.allCases) { mode in
-                        ModeCard(mode: mode, best: app.bestScore(mode, level: level)) {
+                        ModeCard(mode: mode,
+                                 best: app.bestScore(mode, level: level),
+                                 todayScore: mode == .daily && app.playedDailyTrainingToday ? app.dailyTrainingScore ?? 0 : nil) {
                             start(mode, chosenOps, level)
                         }
                     }
@@ -197,27 +200,31 @@ struct DrillHomeView: View {
 struct ModeCard: View {
     var mode: DrillMode
     var best: Int?
+    /// Set once today's Daily is played: the card shows that score and can't be started again.
+    var todayScore: Int? = nil
     var action: () -> Void
+
+    private var doneToday: Bool { todayScore != nil }
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                IconBadge(systemName: mode.icon, accent: mode.accent, size: 52)
+                IconBadge(systemName: doneToday ? "checkmark" : mode.icon, accent: mode.accent, size: 52)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(mode.title)
                         .font(.system(size: 18, weight: .bold, design: .rounded))
                         .foregroundStyle(Theme.ink)
-                    Text(mode.blurb)
+                    Text(doneToday ? "Done for today. A new set unlocks tomorrow." : mode.blurb)
                         .font(.system(size: 13, design: .rounded))
                         .foregroundStyle(Theme.inkSoft)
                         .multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(best.map(String.init) ?? "–")
+                    Text((todayScore ?? best).map(String.init) ?? "–")
                         .font(Theme.number(24))
                         .foregroundStyle(mode.accent.color)
-                    Text("BEST")
+                    Text(doneToday ? "TODAY" : "BEST")
                         .font(.system(size: 10, weight: .heavy, design: .rounded))
                         .tracking(1)
                         .foregroundStyle(Theme.inkSoft)
@@ -226,8 +233,14 @@ struct ModeCard: View {
             .dayCard(padding: 14)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(mode.title). \(mode.blurb)")
-        .accessibilityValue(best.map { "Best score \($0)" } ?? "No score yet")
+        .disabled(doneToday)
+        .accessibilityLabel("\(mode.title). \(doneToday ? "Done for today" : mode.blurb)")
+        .accessibilityValue(accessibilityScore)
+    }
+
+    private var accessibilityScore: String {
+        if let todayScore { return "Today's score \(todayScore). A new set unlocks tomorrow." }
+        return best.map { "Best score \($0)" } ?? "No score yet"
     }
 }
 
@@ -401,8 +414,10 @@ struct DrillKeypad: View {
 // MARK: Result
 
 struct DrillResultView: View {
+    @EnvironmentObject private var app: AppState
     var result: DrillResult
-    var again: () -> Void
+    /// Nil for the Daily, which is played once a day.
+    var again: (() -> Void)?
     var done: () -> Void
 
     var body: some View {
@@ -453,18 +468,48 @@ struct DrillResultView: View {
                     .dayCard()
                 }
 
-                Button(action: again) {
-                    Label("Play again", systemImage: "arrow.clockwise")
-                }
-                .buttonStyle(FilledButtonStyle(tint: result.mode.accent.color))
+                if let again {
+                    Button(action: again) {
+                        Label("Play again", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(FilledButtonStyle(tint: result.mode.accent.color))
 
-                Button("Back to drills", action: done)
-                    .buttonStyle(SoftButtonStyle(tint: Theme.ink))
-                    .frame(maxWidth: .infinity)
+                    Button("Back to drills", action: done)
+                        .buttonStyle(SoftButtonStyle(tint: Theme.ink))
+                        .frame(maxWidth: .infinity)
+                } else {
+                    dailyDoneNote
+
+                    Button("Back to drills", action: done)
+                        .buttonStyle(FilledButtonStyle(tint: result.mode.accent.color))
+                }
             }
             .padding(20)
         }
         .scrollIndicators(.hidden)
+    }
+
+    private var dailyDoneNote: some View {
+        HStack(spacing: 12) {
+            IconBadge(systemName: "calendar.badge.checkmark", accent: result.mode.accent, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("That's today's Daily")
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundStyle(Theme.ink)
+                Text(dailyStreakText)
+                    .font(.system(size: 13, design: .rounded))
+                    .foregroundStyle(Theme.inkSoft)
+            }
+            Spacer(minLength: 0)
+        }
+        .dayCard(padding: 14)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var dailyStreakText: String {
+        let streak = app.dailyTrainingStreak
+        let days = streak == 1 ? "1 day" : "\(streak) days"
+        return streak > 0 ? "A new set unlocks tomorrow. Streak: \(days)." : "A new set unlocks tomorrow."
     }
 
     private var headline: String {
