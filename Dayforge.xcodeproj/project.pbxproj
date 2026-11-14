@@ -59,6 +59,7 @@
 		E258393C90C32969AE31AFBC /* SettingsPersistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26E37D442C52797F3BD598D /* SettingsPersistence.swift */; };
 		E81D89AE090DE60CD6FEF7F5 /* MangaSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08B2F26F69DEA35DF6D9E65F /* MangaSource.swift */; };
 		F187B22A0A6E5D995BAEEA51 /* SampleData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D7BC42A4938E0C077629BD1 /* SampleData.swift */; };
+		F215670BF242BD09B2026D87 /* ExpiryReminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FD7AE4B9A4198A5FEDE7B14 /* ExpiryReminder.swift */; };
 		F33F63D304BD2CDF65C30653 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2AE662E663FBD81B63ABE2 /* Models.swift */; };
 		F40F33F2D8B608412A737EE8 /* PairingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D266B23071C71855614218A1 /* PairingSheet.swift */; };
 		F71720500479BC35A91CC22B /* DayforgeWidgetData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59481A78B9918CB453FD0993 /* DayforgeWidgetData.swift */; };
@@ -102,6 +103,7 @@
 		08B2F26F69DEA35DF6D9E65F /* MangaSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaSource.swift; sourceTree = "<group>"; };
 		095DCE397227B7A78D03EC88 /* MangaShelfView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaShelfView.swift; sourceTree = "<group>"; };
 		0B91FD3FE59AC1E8A423BFBB /* DiscoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverView.swift; sourceTree = "<group>"; };
+		0FD7AE4B9A4198A5FEDE7B14 /* ExpiryReminder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpiryReminder.swift; sourceTree = "<group>"; };
 		1364DEA96A9FFBEC5EEDAF68 /* Shortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shortcuts.swift; sourceTree = "<group>"; };
 		17DF0A06E1288458695667C7 /* DayforgeTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = DayforgeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		219C28F70C20396C71F14EA4 /* Dayforge.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Dayforge.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -198,6 +200,7 @@
 				A65280834361E8AE7E3D905D /* DrillEngine.swift */,
 				884BF1D147CACAF3B3398329 /* DrillModels.swift */,
 				4DE6D435648057AF79FC55E5 /* ExpenseHistorySheet.swift */,
+				0FD7AE4B9A4198A5FEDE7B14 /* ExpiryReminder.swift */,
 				62FF411C9880990F04A2C26A /* FocusDurationSheet.swift */,
 				A38AEB9100F369F7A4D36BA2 /* FocusTimer.swift */,
 				D5F8CEF602567F3965B9D7A0 /* FocusView.swift */,
@@ -430,6 +433,7 @@
 				BD7B53CDB47A2C79205420D7 /* DrillEngine.swift in Sources */,
 				95E1A2A06F2E9B9E7C8110A1 /* DrillModels.swift in Sources */,
 				3D4EBD03BA308B5CA57C1AD3 /* ExpenseHistorySheet.swift in Sources */,
+				F215670BF242BD09B2026D87 /* ExpiryReminder.swift in Sources */,
 				B2D9EF4C67FC10AD5EDB5772 /* Finance.swift in Sources */,
 				855F01DAD51399FDE741C0A4 /* FocusActivity.swift in Sources */,
 				78B6FC2099FCB92DCB261B61 /* FocusDurationSheet.swift in Sources */,
