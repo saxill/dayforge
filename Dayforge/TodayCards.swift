@@ -8,9 +8,10 @@ struct TodayHeader: View {
     var greeting: String
     var dateText: String
     var openProfile: () -> Void = {}
+    var customize: () -> Void = {}
 
     var body: some View {
-        HStack(alignment: .center) {
+        HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(dateText.uppercased())
                     .font(.system(size: 12, weight: .bold, design: .rounded))
@@ -19,8 +20,19 @@ struct TodayHeader: View {
                 Text(greeting)
                     .font(Theme.title(32))
                     .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
             }
             Spacer()
+            Button(action: customize) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Theme.moss)
+                    .frame(width: 40, height: 40)
+                    .background(Theme.moss.opacity(0.13), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Customize Today")
             Button(action: openProfile) {
                 AvatarView(data: app.profile.avatarData, name: app.profile.name, size: 48)
             }
@@ -213,6 +225,7 @@ struct ShortcutCard: View {
 struct HabitsCard: View {
     @EnvironmentObject private var app: AppState
     @State private var showManager = false
+    @State private var showHistory = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -247,7 +260,19 @@ struct HabitsCard: View {
                     .accessibilityLabel("Habit progress")
                     .accessibilityValue("\(Int(app.habitProgress * 100)) percent")
 
-                HabitWeekStrip(habits: app.habits)
+                Button { showHistory = true } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HabitWeekStrip(habits: app.habits)
+                        HStack(spacing: 4) {
+                            Text("History and rates")
+                            Image(systemName: "chevron.right")
+                        }
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.moss)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows habit completion for past days")
 
                 VStack(spacing: 4) {
                     ForEach(app.habits) { habit in
@@ -259,6 +284,11 @@ struct HabitsCard: View {
             }
         }
         .dayCard()
+        .sheet(isPresented: $showHistory) {
+            HabitHistorySheet()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
         .sheet(isPresented: $showManager) {
             HabitManagerSheet(habits: app.habits) { updated in
                 app.updateHabits(updated)

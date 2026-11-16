@@ -4,7 +4,7 @@ import SwiftUI
 /// Brand colour sets the user can switch between. Each keeps the same dusty, earthy saturation so any
 /// preset sits with the quiet blue and yellow supporting tints.
 enum ThemePreset: String, CaseIterable, Codable, Identifiable {
-    case moss, terracotta, ocean, dusk
+    case moss, terracotta, ocean, dusk, sakura, sunset, teal, graphite
 
     var id: String { rawValue }
 
@@ -14,6 +14,50 @@ enum ThemePreset: String, CaseIterable, Codable, Identifiable {
         case .terracotta: return "Terracotta"
         case .ocean: return "Ocean"
         case .dusk: return "Dusk"
+        case .sakura: return "Sakura"
+        case .sunset: return "Sunset"
+        case .teal: return "Teal"
+        case .graphite: return "Graphite"
+        }
+    }
+
+    /// Dark themes flip the page, cards and text; the app follows with a dark system appearance.
+    var isDark: Bool { self == .dusk || self == .graphite }
+
+    /// Page background. Every theme tints the whole page with its own colour, not just the accents.
+    var paper: Color {
+        switch self {
+        case .moss: return Color(red: 0.918, green: 0.945, blue: 0.906)
+        case .terracotta: return Color(red: 0.984, green: 0.913, blue: 0.855)
+        case .ocean: return Color(red: 0.882, green: 0.929, blue: 0.976)
+        case .dusk: return Color(red: 0.110, green: 0.086, blue: 0.176)
+        case .sakura: return Color(red: 0.992, green: 0.894, blue: 0.918)
+        case .sunset: return Color(red: 0.992, green: 0.894, blue: 0.784)
+        case .teal: return Color(red: 0.851, green: 0.941, blue: 0.929)
+        case .graphite: return Color(red: 0.075, green: 0.078, blue: 0.090)
+        }
+    }
+
+    /// Card surface, a step away from the page (lighter on light themes, lifted on dark ones).
+    var surface: Color {
+        switch self {
+        case .moss: return Color(red: 0.961, green: 0.980, blue: 0.949)
+        case .terracotta: return Color(red: 0.996, green: 0.957, blue: 0.925)
+        case .ocean: return Color(red: 0.957, green: 0.980, blue: 0.996)
+        case .dusk: return Color(red: 0.176, green: 0.145, blue: 0.267)
+        case .sakura: return Color(red: 0.998, green: 0.953, blue: 0.965)
+        case .sunset: return Color(red: 0.998, green: 0.949, blue: 0.894)
+        case .teal: return Color(red: 0.941, green: 0.984, blue: 0.976)
+        case .graphite: return Color(red: 0.133, green: 0.137, blue: 0.157)
+        }
+    }
+
+    /// Text colour.
+    var inkColor: Color {
+        switch self {
+        case .dusk: return Color(red: 0.953, green: 0.941, blue: 0.984)
+        case .graphite: return Color(red: 0.930, green: 0.934, blue: 0.945)
+        default: return Color(red: 0.141, green: 0.149, blue: 0.169)
         }
     }
 
@@ -23,7 +67,11 @@ enum ThemePreset: String, CaseIterable, Codable, Identifiable {
         case .moss: return Color(red: 0.404, green: 0.490, blue: 0.357)
         case .terracotta: return Color(red: 0.722, green: 0.420, blue: 0.314)
         case .ocean: return Color(red: 0.388, green: 0.510, blue: 0.616)
-        case .dusk: return Color(red: 0.478, green: 0.431, blue: 0.557)
+        case .dusk: return Color(red: 0.690, green: 0.600, blue: 0.894)
+        case .sakura: return Color(red: 0.776, green: 0.447, blue: 0.525)
+        case .sunset: return Color(red: 0.827, green: 0.490, blue: 0.267)
+        case .teal: return Color(red: 0.200, green: 0.514, blue: 0.518)
+        case .graphite: return Color(red: 0.557, green: 0.647, blue: 0.776)
         }
     }
 
@@ -33,6 +81,10 @@ enum ThemePreset: String, CaseIterable, Codable, Identifiable {
         case .moss, .dusk: return Color(red: 0.722, green: 0.420, blue: 0.314)
         case .terracotta: return Color(red: 0.404, green: 0.490, blue: 0.357)
         case .ocean: return Color(red: 0.824, green: 0.671, blue: 0.318)
+        case .sakura: return Color(red: 0.404, green: 0.490, blue: 0.357)
+        case .sunset: return Color(red: 0.490, green: 0.318, blue: 0.439)
+        case .teal: return Color(red: 0.827, green: 0.490, blue: 0.267)
+        case .graphite: return Color(red: 0.824, green: 0.671, blue: 0.318)
         }
     }
 
@@ -43,6 +95,10 @@ enum ThemePreset: String, CaseIterable, Codable, Identifiable {
         case .terracotta: return Color(red: 0.302, green: 0.204, blue: 0.165)
         case .ocean: return Color(red: 0.204, green: 0.271, blue: 0.333)
         case .dusk: return Color(red: 0.271, green: 0.243, blue: 0.325)
+        case .sakura: return Color(red: 0.396, green: 0.224, blue: 0.282)
+        case .sunset: return Color(red: 0.384, green: 0.216, blue: 0.133)
+        case .teal: return Color(red: 0.102, green: 0.263, blue: 0.267)
+        case .graphite: return Color(red: 0.165, green: 0.188, blue: 0.231)
         }
     }
 }
@@ -51,10 +107,12 @@ enum Theme {
     /// Set from the profile; the app rebuilds its views when it changes.
     static var preset: ThemePreset = .moss
 
-    static let background = Color(red: 0.965, green: 0.949, blue: 0.918)
-    static let card = Color(red: 0.992, green: 0.984, blue: 0.965)
-    static let ink = Color(red: 0.141, green: 0.149, blue: 0.169)
-    static let inkSoft = Color(red: 0.141, green: 0.149, blue: 0.169).opacity(0.62)
+    static var background: Color { preset.paper }
+    static var card: Color { preset.surface }
+    static var ink: Color { preset.inkColor }
+    static var inkSoft: Color { preset.inkColor.opacity(0.62) }
+    /// Text and icons placed on an `ink`-coloured fill.
+    static var onInk: Color { preset.isDark ? preset.paper : .white }
     // Palette rule: moss is the brand colour, clay is the single warm highlight, blue and yellow are quiet
     // supporting tints. All four share one dusty, earthy saturation so any pair sits together.
     static var moss: Color { preset.brand }
@@ -64,8 +122,8 @@ enum Theme {
     /// Deep moss, used as the dark end of gradients so cards stay in the same family.
     static var deep: Color { preset.deep }
     /// Warm brown for shadows and hairlines instead of pure black.
-    static let shadow = Color(red: 0.239, green: 0.169, blue: 0.098)
-    static let hairline = Color(red: 0.239, green: 0.169, blue: 0.098).opacity(0.10)
+    static var shadow: Color { preset.isDark ? .black : Color(red: 0.239, green: 0.169, blue: 0.098) }
+    static var hairline: Color { preset.isDark ? Color.white.opacity(0.10) : Color(red: 0.239, green: 0.169, blue: 0.098).opacity(0.10) }
 
     static func title(_ size: CGFloat = 28) -> Font { .system(size: size, weight: .bold, design: .rounded) }
     static func number(_ size: CGFloat = 34) -> Font { .system(size: size, weight: .bold, design: .rounded).monospacedDigit() }
@@ -141,7 +199,7 @@ extension View {
 
 struct FilledButtonStyle: ButtonStyle {
     var tint: Color = Theme.ink
-    var foreground: Color = .white
+    var foreground: Color = Theme.onInk
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

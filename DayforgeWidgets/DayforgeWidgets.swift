@@ -52,6 +52,7 @@ struct SpendingWidget: Widget {
         StaticConfiguration(kind: "DayforgeSpending", provider: SpendingProvider()) { entry in
             SpendingWidgetView(snapshot: entry.snapshot)
                 .containerBackground(paper, for: .widget)
+                .widgetURL(URL(string: "dayforge://spending"))
         }
         .configurationDisplayName("Spending")
         .description("This month against your budget, with one-tap expenses.")
@@ -151,6 +152,7 @@ struct FocusWidget: Widget {
         StaticConfiguration(kind: "DayforgeFocus", provider: FocusProvider()) { entry in
             FocusWidgetView(snapshot: entry.snapshot)
                 .containerBackground(paper, for: .widget)
+                .widgetURL(URL(string: "dayforge://focus"))
         }
         .configurationDisplayName("Focus")
         .description("Your current focus timer and session status.")
@@ -237,6 +239,7 @@ struct HabitsWidget: Widget {
         StaticConfiguration(kind: "DayforgeHabits", provider: HabitsProvider()) { entry in
             HabitsWidgetView(snapshot: entry.snapshot)
                 .containerBackground(paper, for: .widget)
+                .widgetURL(URL(string: "dayforge://habits"))
         }
         .configurationDisplayName("Habits")
         .description("A calm view of today's habit checklist.")
@@ -305,6 +308,7 @@ struct AlarmWidget: Widget {
         StaticConfiguration(kind: "DayforgeAlarm", provider: AlarmProvider()) { entry in
             AlarmWidgetView(snapshot: entry.snapshot)
                 .containerBackground(paper, for: .widget)
+                .widgetURL(URL(string: "dayforge://alarm"))
         }
         .configurationDisplayName("Alarm")
         .description("Your next Dayforge wake-up.")
@@ -379,11 +383,21 @@ struct AIBriefProvider: TimelineProvider {
     }
 }
 
+/// Opens the article the widget is showing (or the news card when the snapshot predates article ids).
+private func newsURL(for snapshot: AIBriefWidgetSnapshot) -> URL? {
+    var components = URLComponents()
+    components.scheme = "dayforge"
+    components.host = "news"
+    if let id = snapshot.articleID { components.queryItems = [URLQueryItem(name: "id", value: id)] }
+    return components.url
+}
+
 struct AIBriefWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "DayforgeAIBrief", provider: AIBriefProvider()) { entry in
             AIBriefWidgetView(snapshot: entry.snapshot)
                 .containerBackground(paper, for: .widget)
+                .widgetURL(newsURL(for: entry.snapshot))
         }
         .configurationDisplayName("AI Brief")
         .description("A short, curated Dayforge read.")

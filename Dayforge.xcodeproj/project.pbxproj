@@ -15,6 +15,7 @@
 		3AD4800437F6F9BB44BCB73D /* AlarmEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F28CC13DDC791AAE5228D95A /* AlarmEditorSheet.swift */; };
 		3D4EBD03BA308B5CA57C1AD3 /* ExpenseHistorySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DE6D435648057AF79FC55E5 /* ExpenseHistorySheet.swift */; };
 		4800BD98C6174B055E480807 /* BudgetSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFEE5F80A7B73F5773796066 /* BudgetSheet.swift */; };
+		49BE2D12D75AACAC2A62894D /* CustomizeTodaySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77EA12C78AAD8D4578086C63 /* CustomizeTodaySheet.swift */; };
 		4B46EF913F16D5620722893B /* HabitManagerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6883E292A73AB45F4229694 /* HabitManagerSheet.swift */; };
 		54ACBAD4D3A11FB8CC707B80 /* BrainTrainingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68C0B90126C901B160132C8C /* BrainTrainingTests.swift */; };
 		55988263E0B4F5F4DEC6F031 /* AlarmRingingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26C69F196EB39D09F71B784C /* AlarmRingingView.swift */; };
@@ -51,6 +52,7 @@
 		BF0166696712E1F236869FB2 /* DayforgeNewsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC9A7A95B721DA09AA8F41C6 /* DayforgeNewsTests.swift */; };
 		C50401F675976A74351E280A /* DayforgeNews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFF9F32587CA2B68432A235D /* DayforgeNews.swift */; };
 		CC1E7A71A58F2D0CC679919F /* ImportBackupSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46B0D09D8DFDC1A586A2E46F /* ImportBackupSheet.swift */; };
+		CD7A34B82663B1C132CB44E9 /* HabitHistorySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89B43A7F51C860ECCBEABAD6 /* HabitHistorySheet.swift */; };
 		CE1EC1717740C5C7CA326672 /* BackupImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFA1C76A9BA6ECD26D3AACBC /* BackupImport.swift */; };
 		DAA118F554A637E36F68754F /* AlarmScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3D9E637289D350CE8850FF8 /* AlarmScheduler.swift */; };
 		DD8460CEC9A236299951F844 /* LocalReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4CCDFE31F00F4D2C2CE2202 /* LocalReader.swift */; };
@@ -124,9 +126,11 @@
 		6F702D9F39C8903FB609A053 /* BrainTrainingSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrainTrainingSheet.swift; sourceTree = "<group>"; };
 		74A074E5414A48699018D1AF /* AddExpenseSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddExpenseSheet.swift; sourceTree = "<group>"; };
 		75F84F2115B08563A2F37647 /* Profile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Profile.swift; sourceTree = "<group>"; };
+		77EA12C78AAD8D4578086C63 /* CustomizeTodaySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomizeTodaySheet.swift; sourceTree = "<group>"; };
 		7B2AE662E663FBD81B63ABE2 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		7D7BC42A4938E0C077629BD1 /* SampleData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleData.swift; sourceTree = "<group>"; };
 		884BF1D147CACAF3B3398329 /* DrillModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrillModels.swift; sourceTree = "<group>"; };
+		89B43A7F51C860ECCBEABAD6 /* HabitHistorySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HabitHistorySheet.swift; sourceTree = "<group>"; };
 		9E50113C2B7E69DBC857FB8A /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		A207D52C0712C03F85AF8A37 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		A38AEB9100F369F7A4D36BA2 /* FocusTimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusTimer.swift; sourceTree = "<group>"; };
@@ -193,6 +197,7 @@
 				AA4A0A6AB8A1329816213AD4 /* Cloud.swift */,
 				A207D52C0712C03F85AF8A37 /* Components.swift */,
 				A956FD16BA2BA2B281F31EB0 /* ContentView.swift */,
+				77EA12C78AAD8D4578086C63 /* CustomizeTodaySheet.swift */,
 				DC388FD5E34BFF31F5F42522 /* Dayforge.entitlements */,
 				BCFC8DE8D9D70DA0D54F94D1 /* DayforgeApp.swift */,
 				B1CB5089EF3F9D9FCFB42A5E /* DetailSheets.swift */,
@@ -204,6 +209,7 @@
 				62FF411C9880990F04A2C26A /* FocusDurationSheet.swift */,
 				A38AEB9100F369F7A4D36BA2 /* FocusTimer.swift */,
 				D5F8CEF602567F3965B9D7A0 /* FocusView.swift */,
+				89B43A7F51C860ECCBEABAD6 /* HabitHistorySheet.swift */,
 				C6883E292A73AB45F4229694 /* HabitManagerSheet.swift */,
 				46B0D09D8DFDC1A586A2E46F /* ImportBackupSheet.swift */,
 				D4CCDFE31F00F4D2C2CE2202 /* LocalReader.swift */,
@@ -425,6 +431,7 @@
 				6EB69528E1F98631FF487B64 /* Cloud.swift in Sources */,
 				743911B623BA7265952F3C88 /* Components.swift in Sources */,
 				1C4F2EAFBF83D358E915475C /* ContentView.swift in Sources */,
+				49BE2D12D75AACAC2A62894D /* CustomizeTodaySheet.swift in Sources */,
 				A331712BD7F694681EB17BE6 /* DayforgeApp.swift in Sources */,
 				C50401F675976A74351E280A /* DayforgeNews.swift in Sources */,
 				F71720500479BC35A91CC22B /* DayforgeWidgetData.swift in Sources */,
@@ -439,6 +446,7 @@
 				78B6FC2099FCB92DCB261B61 /* FocusDurationSheet.swift in Sources */,
 				73138538019892ED2403ECE7 /* FocusTimer.swift in Sources */,
 				73C7B068F9D637C847FB6C30 /* FocusView.swift in Sources */,
+				CD7A34B82663B1C132CB44E9 /* HabitHistorySheet.swift in Sources */,
 				4B46EF913F16D5620722893B /* HabitManagerSheet.swift in Sources */,
 				CC1E7A71A58F2D0CC679919F /* ImportBackupSheet.swift in Sources */,
 				DD8460CEC9A236299951F844 /* LocalReader.swift in Sources */,

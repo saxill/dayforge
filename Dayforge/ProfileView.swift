@@ -6,6 +6,7 @@ struct ProfileView: View {
     @EnvironmentObject private var app: AppState
     @State private var pickedPhoto: PhotosPickerItem?
     @State private var showAuth = false
+    @State private var showCustomizeToday = false
     @State private var showPairing = false
     @State private var confirmDelete = false
     @State private var deleteError: String?
@@ -269,7 +270,7 @@ struct ProfileView: View {
     private var customizeTheme: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "Colours", trailing: "whole app")
-            HStack(spacing: 10) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
                 ForEach(ThemePreset.allCases) { preset in
                     Button { withAnimation(.snappy) { app.profile.theme = preset } } label: {
                         VStack(spacing: 8) {
@@ -296,26 +297,30 @@ struct ProfileView: View {
     }
 
     private var customizeToday: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            SectionHeader(title: "Today screen", trailing: "show or hide")
-            ForEach(TodaySection.allCases) { section in
-                Toggle(isOn: Binding(
-                    get: { app.profile.shows(section) },
-                    set: { on in
-                        if on { app.profile.hiddenSections.remove(section) } else { app.profile.hiddenSections.insert(section) }
-                    })) {
-                    HStack(spacing: 12) {
-                        IconBadge(systemName: section.icon, accent: .moss, size: 32)
-                        Text(section.title)
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
-                            .foregroundStyle(Theme.ink)
-                    }
+        Button { showCustomizeToday = true } label: {
+            HStack(spacing: 12) {
+                IconBadge(systemName: "slider.horizontal.3", accent: .moss, size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Today screen")
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.ink)
+                    Text("\(TodaySection.allCases.count - app.profile.hiddenSections.count) of \(TodaySection.allCases.count) cards shown · reorder")
+                        .font(.system(size: 13, design: .rounded))
+                        .foregroundStyle(Theme.inkSoft)
                 }
-                .tint(Theme.moss)
-                .padding(.vertical, 4)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Theme.inkSoft)
             }
         }
+        .buttonStyle(.plain)
         .dayCard()
+        .sheet(isPresented: $showCustomizeToday) {
+            CustomizeTodaySheet()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
     }
 
     private var customizeBrainTraining: some View {

@@ -17,7 +17,7 @@ struct ContentView: View {
             VStack(spacing: 16) {
                 Text("D")
                     .font(.system(size: 76, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onInk)
                     .frame(width: 130, height: 130)
                     .background(Theme.ink, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
                 Text("Dayforge").font(Theme.title(30)).foregroundStyle(Theme.ink)
@@ -53,6 +53,7 @@ struct ContentView: View {
                 .tag(AppTab.profile)
         }
         .id(app.profile.theme)
+        .preferredColorScheme(app.profile.theme.isDark ? .dark : .light)
         .environmentObject(app)
         .tint(Theme.moss)
         .overlay { if showSplash { splash } }
@@ -82,15 +83,39 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: NotificationRouter.openRoute)) { _ in
             openPendingRoute()
         }
-        .onOpenURL { url in
-            guard url.scheme == "dayforge", url.host == "brain-training" else { return }
-            tab = .today
-            showBrainTraining = true
-        }
+        .onOpenURL { url in route(url) }
         .task {
             openPendingRoute()
             try? await Task.sleep(nanoseconds: 900_000_000)
             withAnimation(.easeOut(duration: 0.35)) { showSplash = false }
+        }
+    }
+
+    /// Opens what a tapped widget points to.
+    private func route(_ url: URL) {
+        guard url.scheme == "dayforge" else { return }
+        switch url.host {
+        case "brain-training":
+            tab = .today
+            showBrainTraining = true
+        case "focus":
+            tab = .focus
+        case "habits":
+            tab = .today
+            app.scrollToSection = .habits
+        case "alarm":
+            tab = .today
+            app.scrollToSection = .alarm
+        case "spending":
+            tab = .today
+            app.scrollToSection = .spending
+        case "news":
+            tab = .today
+            let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "id" })?.value
+            app.openArticleID = id ?? ""
+        default:
+            break
         }
     }
 

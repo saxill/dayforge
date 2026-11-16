@@ -83,7 +83,7 @@ struct DayforgeNewsArticle: Codable, Equatable, Identifiable {
     }
 
     var widgetSnapshot: AIBriefWidgetSnapshot {
-        AIBriefWidgetSnapshot(tag: tag, title: title, summary: summary, minutes: minutes, icon: icon)
+        AIBriefWidgetSnapshot(tag: tag, title: title, summary: summary, minutes: minutes, icon: icon, articleID: id)
     }
 
     private enum CodingKeys: String, CodingKey {

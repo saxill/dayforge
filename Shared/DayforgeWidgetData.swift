@@ -157,6 +157,8 @@ struct AIBriefWidgetSnapshot: Codable, Equatable {
     var summary: String
     var minutes: Int
     var icon: String
+    /// The article the widget shows, so a tap can open it. Nil in snapshots saved before this existed.
+    var articleID: String? = nil
 
     static let empty = AIBriefWidgetSnapshot(tag: "Daily brief",
                                               title: "A useful idea for today",

@@ -16,6 +16,9 @@ final class AppState: ObservableObject {
     }
     /// Set when the widget's Add button opens the app; Today shows the expense sheet.
     @Published var requestAddExpense = false
+    /// Set by a widget tap: the article to open ("" means the featured one) and the Today card to scroll to.
+    @Published var openArticleID: String?
+    @Published var scrollToSection: TodaySection?
     /// The manga library: which series are followed, and how far each one has been read.
     @Published var library: [String: LibraryStatus] = [:]
     @Published var lastRead: [String: Double] = [:]
@@ -161,6 +164,16 @@ final class AppState: ObservableObject {
         refreshForToday()
         guard let index = habits.firstIndex(where: { $0.id == id }) else { return }
         habits[index].setDone(!habits[index].isDone)
+        persistHabits()
+        publishWidgetData()
+        queueMotivationPublish()
+    }
+
+    /// Ticks or unticks a habit on any past or present day (from the history screen).
+    func setHabit(_ id: String, done: Bool, on day: Date) {
+        guard day <= Date(), let index = habits.firstIndex(where: { $0.id == id }) else { return }
+        habits[index].setDone(done, on: day)
+        habits[index].refresh()
         persistHabits()
         publishWidgetData()
         queueMotivationPublish()

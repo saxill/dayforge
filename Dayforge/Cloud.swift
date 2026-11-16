@@ -252,7 +252,7 @@ extension AppState {
     func apply(_ data: CloudData) {
         applyingRemote = true
         profile = data.profile
-        habits = data.habits
+        habits = mergedHabits(local: habits, remote: data.habits)
         let alarmChanged = alarm != data.alarm
         alarm = data.alarm
         persistHabits()
@@ -276,6 +276,25 @@ extension AppState {
         publishWidgetData()
         if alarmChanged { scheduleAlarm(askPermission: false) }
         DispatchQueue.main.async { self.applyingRemote = false }
+    }
+
+    /// The remote habits, but never losing a past day that was ticked here. A snapshot is last-write-wins,
+    /// so an older one coming back from the account must not wipe ticks that were saved only on this phone.
+    /// Today is taken from the snapshot as is, so unticking still works.
+    private func mergedHabits(local: [Habit], remote: [Habit], now: Date = Date()) -> [Habit] {
+        let today = HabitHistory.key(for: now)
+        let localDays = Dictionary(local.map { ($0.id, $0.doneDays) }, uniquingKeysWith: { first, _ in first })
+        return remote.map { habit in
+            var habit = habit
+            let extra = (localDays[habit.id] ?? []).filter { $0 < today }
+            if !extra.isEmpty {
+                habit.doneDays = Array(Set(habit.doneDays).union(extra)).sorted()
+                if habit.doneDays.count > Habit.historyLimit {
+                    habit.doneDays.removeFirst(habit.doneDays.count - Habit.historyLimit)
+                }
+            }
+            return habit
+        }
     }
 
     /// A fingerprint that ignores the timestamp, to tell real changes from noise.
