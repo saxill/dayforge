@@ -86,14 +86,12 @@ struct CustomizeTodaySheet: View {
                 let lifted = dragging == section
                 card(section, showing: true)
                     .frame(height: rowHeight)
+                    .overlay(alignment: .trailing) { handle(for: section) }
                     .scaleEffect(lifted ? 1.03 : 1)
                     .shadow(color: Theme.shadow.opacity(lifted ? 0.28 : 0), radius: lifted ? 18 : 0, y: lifted ? 10 : 0)
                     .offset(y: lifted ? translation - CGFloat((items.firstIndex(of: section) ?? 0) - startIndex) * step : 0)
                     .zIndex(lifted ? 1 : 0)
                     .animation(lifted ? nil : .snappy(duration: 0.22), value: items)
-                    .overlay(alignment: .trailing) {
-                        handle(for: section)
-                    }
             }
         }
     }

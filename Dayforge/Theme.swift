@@ -4,7 +4,7 @@ import SwiftUI
 /// Brand colour sets the user can switch between. Each keeps the same dusty, earthy saturation so any
 /// preset sits with the quiet blue and yellow supporting tints.
 enum ThemePreset: String, CaseIterable, Codable, Identifiable {
-    case moss, terracotta, ocean, dusk, sakura, sunset, teal, graphite
+    case moss, terracotta, ocean, dusk, sakura, sunset, teal, graphite, midnight, forest, ember, amoled
 
     var id: String { rawValue }
 
@@ -18,11 +18,15 @@ enum ThemePreset: String, CaseIterable, Codable, Identifiable {
         case .sunset: return "Sunset"
         case .teal: return "Teal"
         case .graphite: return "Graphite"
+        case .midnight: return "Midnight"
+        case .forest: return "Forest"
+        case .ember: return "Ember"
+        case .amoled: return "Amoled"
         }
     }
 
     /// Dark themes flip the page, cards and text; the app follows with a dark system appearance.
-    var isDark: Bool { self == .dusk || self == .graphite }
+    var isDark: Bool { [.dusk, .graphite, .midnight, .forest, .ember, .amoled].contains(self) }
 
     /// Page background. Every theme tints the whole page with its own colour, not just the accents.
     var paper: Color {
@@ -35,6 +39,10 @@ enum ThemePreset: String, CaseIterable, Codable, Identifiable {
         case .sunset: return Color(red: 0.992, green: 0.894, blue: 0.784)
         case .teal: return Color(red: 0.851, green: 0.941, blue: 0.929)
         case .graphite: return Color(red: 0.075, green: 0.078, blue: 0.090)
+        case .midnight: return Color(red: 0.043, green: 0.078, blue: 0.149)
+        case .forest: return Color(red: 0.051, green: 0.098, blue: 0.075)
+        case .ember: return Color(red: 0.125, green: 0.063, blue: 0.067)
+        case .amoled: return Color(red: 0, green: 0, blue: 0)
         }
     }
 
@@ -49,6 +57,10 @@ enum ThemePreset: String, CaseIterable, Codable, Identifiable {
         case .sunset: return Color(red: 0.998, green: 0.949, blue: 0.894)
         case .teal: return Color(red: 0.941, green: 0.984, blue: 0.976)
         case .graphite: return Color(red: 0.133, green: 0.137, blue: 0.157)
+        case .midnight: return Color(red: 0.082, green: 0.122, blue: 0.208)
+        case .forest: return Color(red: 0.09, green: 0.157, blue: 0.122)
+        case .ember: return Color(red: 0.2, green: 0.106, blue: 0.11)
+        case .amoled: return Color(red: 0.082, green: 0.082, blue: 0.086)
         }
     }
 
@@ -57,6 +69,10 @@ enum ThemePreset: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .dusk: return Color(red: 0.953, green: 0.941, blue: 0.984)
         case .graphite: return Color(red: 0.930, green: 0.934, blue: 0.945)
+        case .midnight: return Color(red: 0.929, green: 0.945, blue: 0.984)
+        case .forest: return Color(red: 0.929, green: 0.961, blue: 0.937)
+        case .ember: return Color(red: 0.984, green: 0.945, blue: 0.929)
+        case .amoled: return Color(red: 0.96, green: 0.96, blue: 0.96)
         default: return Color(red: 0.141, green: 0.149, blue: 0.169)
         }
     }
@@ -72,6 +88,10 @@ enum ThemePreset: String, CaseIterable, Codable, Identifiable {
         case .sunset: return Color(red: 0.827, green: 0.490, blue: 0.267)
         case .teal: return Color(red: 0.200, green: 0.514, blue: 0.518)
         case .graphite: return Color(red: 0.557, green: 0.647, blue: 0.776)
+        case .midnight: return Color(red: 0.384, green: 0.639, blue: 0.949)
+        case .forest: return Color(red: 0.494, green: 0.784, blue: 0.553)
+        case .ember: return Color(red: 0.953, green: 0.451, blue: 0.329)
+        case .amoled: return Color(red: 0.918, green: 0.761, blue: 0.388)
         }
     }
 
@@ -85,6 +105,10 @@ enum ThemePreset: String, CaseIterable, Codable, Identifiable {
         case .sunset: return Color(red: 0.490, green: 0.318, blue: 0.439)
         case .teal: return Color(red: 0.827, green: 0.490, blue: 0.267)
         case .graphite: return Color(red: 0.824, green: 0.671, blue: 0.318)
+        case .midnight: return Color(red: 0.949, green: 0.722, blue: 0.286)
+        case .forest: return Color(red: 0.929, green: 0.69, blue: 0.318)
+        case .ember: return Color(red: 0.949, green: 0.753, blue: 0.337)
+        case .amoled: return Color(red: 0.451, green: 0.678, blue: 0.902)
         }
     }
 
@@ -99,6 +123,10 @@ enum ThemePreset: String, CaseIterable, Codable, Identifiable {
         case .sunset: return Color(red: 0.384, green: 0.216, blue: 0.133)
         case .teal: return Color(red: 0.102, green: 0.263, blue: 0.267)
         case .graphite: return Color(red: 0.165, green: 0.188, blue: 0.231)
+        case .midnight: return Color(red: 0.063, green: 0.137, blue: 0.286)
+        case .forest: return Color(red: 0.067, green: 0.2, blue: 0.133)
+        case .ember: return Color(red: 0.325, green: 0.114, blue: 0.094)
+        case .amoled: return Color(red: 0.2, green: 0.169, blue: 0.09)
         }
     }
 }
