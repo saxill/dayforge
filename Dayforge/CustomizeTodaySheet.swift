@@ -6,7 +6,7 @@ struct CustomizeTodaySheet: View {
     @EnvironmentObject private var app: AppState
     @Environment(\.dismiss) private var dismiss
 
-    private let rowHeight: CGFloat = 72
+    private let rowHeight: CGFloat = 76
     private let gap: CGFloat = 10
     private var step: CGFloat { rowHeight + gap }
 
@@ -178,7 +178,7 @@ struct CustomizeTodaySheet: View {
         HStack(spacing: 12) {
             IconBadge(systemName: section.icon, accent: showing ? .moss : .blue, size: 40)
                 .opacity(showing ? 1 : 0.6)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(section.title)
                     .font(.system(size: 16, weight: .semibold, design: .rounded))
                     .foregroundStyle(showing ? Theme.ink : Theme.inkSoft)
@@ -186,6 +186,7 @@ struct CustomizeTodaySheet: View {
                     .font(.system(size: 12, design: .rounded))
                     .foregroundStyle(Theme.inkSoft)
                     .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             Button {
@@ -202,6 +203,7 @@ struct CustomizeTodaySheet: View {
         }
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity)
+        .frame(height: rowHeight)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
     }
