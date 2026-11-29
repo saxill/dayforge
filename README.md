@@ -1,15 +1,47 @@
+<div align="center">
+
 # Dayforge
 
-Dayforge is a small personal operating system for daily rituals: habits, focus time, spending, brain training, a reading shelf, and private motivation pairing.
+**A small personal operating system for daily rituals.**
+Habits, focus time, spending, brain training, a reading shelf, and private motivation pairing, on iOS and Android.
 
-This repository contains:
+![iOS](https://img.shields.io/badge/iOS-17%2B-1f2937?logo=apple&logoColor=white)
+![Android](https://img.shields.io/badge/Android-API%2035%2B-3ddc84?logo=android&logoColor=white)
+![SwiftUI](https://img.shields.io/badge/SwiftUI-native-F05138?logo=swift&logoColor=white)
+![Compose](https://img.shields.io/badge/Jetpack%20Compose-native-4285F4?logo=jetpackcompose&logoColor=white)
+![Worker](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-blue)
 
-- A native SwiftUI iOS app in `Dayforge/`, `Shared/`, and `DayforgeWidgets/`.
-- A native Jetpack Compose Android app in `android/` with the same core flows.
-- The Cloudflare Worker sync and pairing API in `worker/`.
-- Installable build artifacts and verification screenshots in `dist/` when a release build has been produced.
+<br>
 
-## Feature map
+<img src="dist/ios-today.png" width="220" alt="Today dashboard" />
+<img src="dist/ios-focus.png" width="220" alt="Focus timer" />
+<img src="dist/ios-discover-ai.png" width="220" alt="Discover AI Brief" />
+
+</div>
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="dist/ios-today.png" width="180" alt="Today" /><br><b>Today</b><br><sub>Pulse, habits, alarm, spending</sub></td>
+    <td align="center"><img src="dist/ios-focus.png" width="180" alt="Focus" /><br><b>Focus</b><br><sub>Configurable timer and stats</sub></td>
+    <td align="center"><img src="dist/ios-discover-ai.png" width="180" alt="Discover" /><br><b>Discover</b><br><sub>AI Brief and Manga Shelf</sub></td>
+    <td align="center"><img src="dist/ios-article.png" width="180" alt="Reader" /><br><b>Reader</b><br><sub>Article reading view</sub></td>
+    <td align="center"><img src="dist/ios-profile.png" width="180" alt="Profile" /><br><b>Profile</b><br><sub>Account, theme, sync, pairing</sub></td>
+  </tr>
+</table>
+
+<sub>Captured on an iPhone 17 Pro simulator running iOS 26.3. There are no Android runtime screenshots yet; the Android app compiles and can be run on an API 35+ emulator or device.</sub>
+
+## Features
+
+- **Today**: a daily Pulse score, habit checklist with streaks, wake-up alarm, spending log, brain-training drills, and a daily brief.
+- **Focus**: configurable timer with stats; Live Activity on iOS, ongoing timer state on Android.
+- **Discover**: AI Brief feed and a Manga Shelf with reader and source links.
+- **Profile**: theme, customizable Today cards, email auth, cloud sync.
+- **Team pairing**: share an aggregate motivation score with a partner. Habit names, expenses, alarms, and notes never leave your device.
+- **Widgets**: WidgetKit on iOS, App Widget on Android.
 
 | Area | iOS | Android |
 | --- | --- | --- |
@@ -19,11 +51,32 @@ This repository contains:
 | Profile | Theme, Today cards, auth, sync, team pairing | Theme, Today cards, auth, sync, team pairing |
 | Widgets | WidgetKit | Android App Widget |
 
-The Android client is a platform-native implementation rather than a source translation. Android substitutes an ongoing timer state for iOS Live Activities and uses Android Sharesheet/notifications instead of Apple-specific integrations.
+The Android client is a platform-native implementation rather than a source translation. It substitutes an ongoing timer state for iOS Live Activities and uses the Android Sharesheet and notifications instead of Apple-specific integrations.
 
-## Build the iOS app
+## Repository layout
 
-Requirements: Xcode 17 or later and XcodeGen.
+```
+Dayforge/           SwiftUI iOS app
+Shared/             Code shared by the app and widgets
+DayforgeWidgets/    WidgetKit extension
+android/            Jetpack Compose Android app
+worker/             Cloudflare Worker: sync and pairing API
+dist/               Prebuilt debug builds and screenshots
+```
+
+## Download
+
+Prebuilt debug builds are in [`dist/`](dist/):
+
+- [`Dayforge-ios-debug.ipa`](dist/Dayforge-ios-debug.ipa)
+- [`Dayforge-android-debug.apk`](dist/Dayforge-android-debug.apk)
+- [`Dayforge-android-release-unsigned.apk`](dist/Dayforge-android-release-unsigned.apk): sign with your own keystore before distributing.
+
+## Getting started
+
+### iOS
+
+Requirements: Xcode 17 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```bash
 xcodegen generate
@@ -34,33 +87,33 @@ xcodebuild -project Dayforge.xcodeproj \
   build
 ```
 
-Sign with your own Apple Developer Team. The checked-in bundle identifiers and app-group identifiers are development identifiers from the original workspace and may need to be changed for your account.
+Sign with your own Apple Developer Team. The checked-in bundle and app-group identifiers are development identifiers and will likely need changing for your account.
 
-The original raw MangaPin backup is intentionally not published because it contains personal reading history and embedded third-party cover data. Import your own backup in the app, or add a rights-cleared fixture locally.
+### Android
 
-## Build the Android app
-
-Requirements: Android SDK API 35+, Build Tools 35+, JDK 17, and Gradle 8.11+.
+Requirements: Android SDK API 35+, Build Tools 35+, JDK 17, Gradle 8.11+.
 
 ```bash
 cd android
 JAVA_HOME=/path/to/jdk-17 gradle assembleDebug
 ```
 
-The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. The app can run offline using local sample data. Sign-in, sync, and team pairing use the same Worker API as iOS.
+The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. The app runs offline with local sample data; sign-in, sync, and pairing use the same Worker API as iOS.
 
-## Run the Worker tests
+### Worker
 
 ```bash
 node worker/test.mjs
 ```
 
-To deploy your own Worker, copy `worker/wrangler.toml.example` to `worker/wrangler.toml`, create a KV namespace, update the binding ID, and run `npx wrangler deploy`.
+To deploy your own: copy `worker/wrangler.toml.example` to `worker/wrangler.toml`, create a KV namespace, set the binding ID, then run `npx wrangler deploy`.
 
-## Privacy and deployment
+## Privacy
 
-The pairing API intentionally shares only aggregate motivation metrics and daily history. Habit names/IDs, expenses, alarms, manga files, and notes are not part of the partner payload. Before production use, deploy the Worker and KV namespace under your own Cloudflare account and review authentication rate limits, CORS, retention, and account-deletion cleanup.
+The pairing API shares only aggregate motivation metrics and daily history. Habit names/IDs, expenses, alarms, manga files, and notes are not part of the partner payload. Before production use, deploy the Worker and KV namespace under your own Cloudflare account and review authentication rate limits, CORS, retention, and account-deletion cleanup. See [SECURITY.md](SECURITY.md).
+
+The original raw MangaPin backup is intentionally not published because it contains personal reading history and embedded third-party cover data. Import your own backup in the app, or add a rights-cleared fixture locally.
 
 ## License
 
-This repository is released under the MIT License. See `LICENSE`.
+MIT. See [LICENSE](LICENSE).
