@@ -264,7 +264,7 @@ struct HabitsCard: View {
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
-.themedSheet()
+                .themedSheet()
         }
     }
 }
@@ -384,7 +384,7 @@ struct AlarmCard: View {
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
-.themedSheet()
+                .themedSheet()
         }
     }
 }
@@ -475,7 +475,7 @@ struct SpendingCard: View {
             }
             .presentationDetents([.medium])
             .presentationDragIndicator(.visible)
-.themedSheet()
+                .themedSheet()
         }
     }
 }

@@ -47,12 +47,12 @@ struct DiscoverView: View {
         .sheet(item: $selectedArticle) { article in
             ArticleDetailSheet(article: article)
                 .presentationDragIndicator(.visible)
-.themedSheet()
+                .themedSheet()
         }
         .sheet(item: $selectedManga) { manga in
             MangaDetailSheet(manga: manga)
                 .presentationDragIndicator(.visible)
-.themedSheet()
+                .themedSheet()
         }
     }
 

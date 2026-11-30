@@ -64,7 +64,7 @@ struct HabitManagerSheet: View {
                 }
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
-.themedSheet()
+                .themedSheet()
             }
         }
     }

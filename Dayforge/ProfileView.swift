@@ -31,13 +31,13 @@ struct ProfileView: View {
             AuthSheet()
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
-.themedSheet()
+                .themedSheet()
         }
         .sheet(isPresented: $showPairing) {
             PairingSheet()
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
-.themedSheet()
+                .themedSheet()
         }
         .onChange(of: pickedPhoto) { _, item in
             guard let item else { return }

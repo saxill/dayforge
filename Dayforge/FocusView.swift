@@ -29,7 +29,7 @@ struct FocusView: View {
             BrainTrainingSheet()
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
-.themedSheet()
+                .themedSheet()
         }
         .sheet(isPresented: $showDurationSettings) {
             FocusDurationSheet(timer: timer) { minutes in
@@ -37,7 +37,7 @@ struct FocusView: View {
             }
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
-.themedSheet()
+                .themedSheet()
         }
     }
 
