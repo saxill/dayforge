@@ -53,6 +53,39 @@ Habits, focus time, spending, brain training, a reading shelf, and private motiv
 
 The Android client is a platform-native implementation rather than a source translation. It substitutes an ongoing timer state for iOS Live Activities and uses the Android Sharesheet and notifications instead of Apple-specific integrations.
 
+## Widgets
+
+Dayforge ships these iOS widgets. All of them follow the app theme (Paper, Midnight, Mono and the rest).
+
+| Widget | What it does |
+| --- | --- |
+| Spending | This month against your budget, with quick add |
+| Daily budget | What is left to spend today, as a dot-matrix number |
+| Focus | Current focus timer and session status |
+| Habits | Tick habits and count water or other countable habits, right from the Home Screen |
+| Water tracking | Glasses today as a dotted grid, tap to add |
+| Alarm | Next wake-up with a countdown |
+| AI Brief | Top story from the live news feed |
+| Days remaining | Days left in the year as a dot grid |
+| Battery hearts | Battery level as 25 dotted hearts |
+| Word clock | The time spelled out in lit letters |
+| Dayforge pulse | Your 0 to 100 day score as a ring with a dotted number |
+| Brain training | Your best drill score as one big dotted number |
+| Manga watch list | The series you imported, with the latest chapter of each |
+
+The dot-matrix widget style and several of the widget ideas were taken from the Nothing Playground community apps at <https://playground.nothing.tech/apps>. The widgets here are our own SwiftUI implementations, not copies of those apps' code.
+
+### Inspiration
+
+Reference screenshots from the Nothing Playground that these widgets were modelled on. They belong to their original authors.
+
+| Day Progress by HarimJimenez | Anime Watch List by KhushalHathia | Word clock |
+| --- | --- | --- |
+| <img src="docs/inspiration/day-progress.png" width="240" alt="Day Progress widget"> | <img src="docs/inspiration/anime-watch-list.png" width="240" alt="Anime Watch List widget"> | <img src="docs/inspiration/word-clock.png" width="240" alt="Word clock widget"> |
+| Became the Dayforge pulse widget | Became the Manga watch list widget | Became the Word clock widget |
+
+Source: <https://playground.nothing.tech/apps>
+
 ## Repository layout
 
 ```

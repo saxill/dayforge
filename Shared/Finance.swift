@@ -46,6 +46,11 @@ enum FinanceStore {
         return "\(parts.year ?? 0)-\(parts.month ?? 0)"
     }
 
+    static func dayKey(_ date: Date = Date()) -> String {
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return "\(parts.year ?? 0)-\(parts.month ?? 0)-\(parts.day ?? 0)"
+    }
+
     static var snapshot: FinanceSnapshot {
         get {
             guard let data = defaults.data(forKey: "snapshot"), let value = try? JSONDecoder().decode(FinanceSnapshot.self, from: data) else { return .empty }
@@ -59,6 +64,11 @@ enum FinanceStore {
     static var pending: [PendingExpense] {
         get { defaults.data(forKey: "pending").flatMap { try? JSONDecoder().decode([PendingExpense].self, from: $0) } ?? [] }
         set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "pending") }
+    }
+
+    static var openBudgetRequested: Bool {
+        get { defaults.bool(forKey: "openBudget") }
+        set { defaults.set(newValue, forKey: "openBudget") }
     }
 
     static var openAddRequested: Bool {
@@ -145,6 +155,17 @@ struct OpenAddExpenseIntent: AppIntent {
 
     func perform() async throws -> some IntentResult {
         FinanceStore.openAddRequested = true
+        return .result()
+    }
+}
+
+struct OpenBudgetIntent: AppIntent {
+    static var title: LocalizedStringResource = "Edit budget"
+    static var openAppWhenRun = true
+    static var isDiscoverable = false
+
+    func perform() async throws -> some IntentResult {
+        FinanceStore.openBudgetRequested = true
         return .result()
     }
 }

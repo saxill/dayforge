@@ -55,20 +55,24 @@ struct TodayView: View {
             AddExpenseSheet()
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+.themedSheet()
         }
         .sheet(isPresented: $showBrain) {
             BrainTrainingSheet()
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+.themedSheet()
         }
         .sheet(isPresented: $showPairing) {
             PairingSheet()
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+.themedSheet()
         }
         .sheet(item: $selectedArticle) { article in
             ArticleDetailSheet(article: article)
                 .presentationDragIndicator(.visible)
+.themedSheet()
         }
     }
 

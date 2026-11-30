@@ -29,13 +29,8 @@ struct DiscoverView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
 
-                Picker("Discover section", selection: $segment) {
-                    ForEach(Segment.allCases) { item in
-                        Text(item.rawValue).tag(item)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityLabel("Discover section")
+                ThemeSegmented(selection: $segment, options: Segment.allCases.map { ($0, $0.rawValue) })
+                    .accessibilityLabel("Discover section")
 
                 switch segment {
                 case .ai: aiBrief
@@ -52,10 +47,12 @@ struct DiscoverView: View {
         .sheet(item: $selectedArticle) { article in
             ArticleDetailSheet(article: article)
                 .presentationDragIndicator(.visible)
+.themedSheet()
         }
         .sheet(item: $selectedManga) { manga in
             MangaDetailSheet(manga: manga)
                 .presentationDragIndicator(.visible)
+.themedSheet()
         }
     }
 
@@ -68,6 +65,11 @@ struct DiscoverView: View {
                 .dayCard()
         } else {
             VStack(spacing: 14) {
+                if app.newsState == .failed {
+                    Label("Couldn't refresh the news. Showing the last brief.", systemImage: "wifi.slash")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.inkSoft)
+                }
                 ForEach(app.articles) { article in
                     Button {
                         selectedArticle = article

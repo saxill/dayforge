@@ -49,6 +49,26 @@ struct HabitWidgetItem: Codable, Equatable, Identifiable {
     var accent: String
     var streak: Int
     var isDone: Bool
+    var target: Int = 1
+    var count: Int = 0
+    var unit: String = ""
+
+    var isCounter: Bool { target > 1 }
+}
+
+extension HabitWidgetItem {
+    enum CodingKeys: String, CodingKey { case id, title, detail, icon, accent, streak, isDone, target, count, unit }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: try c.decode(String.self, forKey: .id), title: try c.decode(String.self, forKey: .title),
+                  detail: try c.decode(String.self, forKey: .detail), icon: try c.decode(String.self, forKey: .icon),
+                  accent: try c.decode(String.self, forKey: .accent), streak: try c.decode(Int.self, forKey: .streak),
+                  isDone: try c.decode(Bool.self, forKey: .isDone),
+                  target: try c.decodeIfPresent(Int.self, forKey: .target) ?? 1,
+                  count: try c.decodeIfPresent(Int.self, forKey: .count) ?? 0,
+                  unit: try c.decodeIfPresent(String.self, forKey: .unit) ?? "")
+    }
 }
 
 struct HabitsWidgetSnapshot: Codable, Equatable {

@@ -51,6 +51,41 @@ enum CloudClient {
         var user: User
     }
 
+    private struct NewsResponse: Decodable {
+        struct Item: Decodable {
+            var id: String
+            var tag: String
+            var title: String
+            var summary: String
+            var paragraphs: [String]
+            var minutes: Int
+            var url: String
+            var summarisedByAI: Bool?
+        }
+        var articles: [Item]
+    }
+
+    /// Live AI headlines from the sync service (public, no account needed).
+    static func news() async throws -> [AIArticle] {
+        guard let url = URL(string: syncURL + "/news"),
+              let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 20)),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let decoded = try? JSONDecoder().decode(NewsResponse.self, from: data), !decoded.articles.isEmpty else {
+            // The /news route is not deployed (or is down): read the public feeds on the device instead.
+            let direct = await NewsFeed.fetchLive()
+            if direct.isEmpty { throw CloudError(message: "News is unavailable.") }
+            return direct
+        }
+        let accents: [Accent] = [.moss, .clay, .blue, .yellow]
+        let icons = ["sparkles", "cpu", "newspaper.fill", "brain.head.profile", "bolt.fill", "globe"]
+        return decoded.articles.enumerated().map { index, item in
+            AIArticle(id: item.id, tag: item.tag, title: item.title, summary: item.summary,
+                      paragraphs: item.paragraphs, minutes: item.minutes, accent: accents[index % accents.count],
+                      icon: icons[index % icons.count], url: item.url, isLive: true,
+                      summarisedByAI: item.summarisedByAI ?? false)
+        }
+    }
+
     struct RemoteData: Decodable {
         var data: CloudData?
         var updatedAt: Double
@@ -212,7 +247,10 @@ extension AppState {
     /// Replaces the local data with a snapshot (from the cloud or from disk).
     func apply(_ data: CloudData) {
         applyingRemote = true
-        profile = data.profile
+        var incoming = data.profile
+        // A cloud copy without a photo must not erase the one saved on this phone.
+        if incoming.avatarData == nil { incoming.avatarData = AvatarStore.load() }
+        profile = incoming
         habits = data.habits
         alarm = data.alarm
         persistHabits()
@@ -246,6 +284,7 @@ extension AppState {
             apply(saved)
         }
         Theme.preset = profile.theme
+        DispatchQueue.main.async { Theme.applyInterfaceStyle() }
         if let email = UserDefaults.standard.string(forKey: "dayforge.accountEmail"), Keychain.get() != nil {
             account = Account(email: email, name: UserDefaults.standard.string(forKey: "dayforge.accountName") ?? "")
             syncState = .idle
@@ -366,5 +405,35 @@ extension AppState {
         } else {
             syncState = .failed(message)
         }
+    }
+}
+
+enum NewsState: Equatable { case idle, loading, failed }
+
+/// The last live brief, stored so Discover is not empty offline.
+enum NewsCache {
+    private static var file: URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("news.json")
+    }
+
+    private struct Stored: Codable {
+        var id: String, tag: String, title: String, summary: String, paragraphs: [String]
+        var minutes: Int, accent: String, icon: String, url: String?, ai: Bool
+    }
+
+    static func save(_ articles: [AIArticle]) {
+        let stored = articles.map { Stored(id: $0.id, tag: $0.tag, title: $0.title, summary: $0.summary,
+                                           paragraphs: $0.paragraphs, minutes: $0.minutes, accent: $0.accent.rawValue,
+                                           icon: $0.icon, url: $0.url, ai: $0.summarisedByAI) }
+        if let file, let data = try? JSONEncoder().encode(stored) { try? data.write(to: file, options: .atomic) }
+    }
+
+    static func load() -> [AIArticle]? {
+        guard let file, let data = try? Data(contentsOf: file),
+              let stored = try? JSONDecoder().decode([Stored].self, from: data), !stored.isEmpty else { return nil }
+        return stored.map { AIArticle(id: $0.id, tag: $0.tag, title: $0.title, summary: $0.summary,
+                                      paragraphs: $0.paragraphs, minutes: $0.minutes,
+                                      accent: Accent(rawValue: $0.accent) ?? .moss, icon: $0.icon,
+                                      url: $0.url, isLive: true, summarisedByAI: $0.ai) }
     }
 }

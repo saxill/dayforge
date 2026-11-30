@@ -8,6 +8,33 @@ struct Habit: Identifiable, Hashable, Codable {
     var accent: Accent
     var streak: Int
     var isDone: Bool
+    /// Counter habits (water, pages): done once `count` reaches `target`. A target of 1 is a plain tick.
+    var target: Int = 1
+    var count: Int = 0
+    var unit: String = ""
+
+    var isCounter: Bool { target > 1 }
+    var countText: String { unit.isEmpty ? "\(count)/\(target)" : "\(count)/\(target) \(unit)" }
+}
+
+// Decoding lives in an extension so the memberwise initialiser stays, and so data saved before counters
+// existed (on the phone or in the cloud) still loads.
+extension Habit {
+    enum CodingKeys: String, CodingKey { case id, title, detail, icon, accent, streak, isDone, target, count, unit }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: try c.decode(String.self, forKey: .id),
+                  title: try c.decode(String.self, forKey: .title),
+                  detail: try c.decode(String.self, forKey: .detail),
+                  icon: try c.decode(String.self, forKey: .icon),
+                  accent: try c.decode(Accent.self, forKey: .accent),
+                  streak: try c.decode(Int.self, forKey: .streak),
+                  isDone: try c.decode(Bool.self, forKey: .isDone),
+                  target: try c.decodeIfPresent(Int.self, forKey: .target) ?? 1,
+                  count: try c.decodeIfPresent(Int.self, forKey: .count) ?? 0,
+                  unit: try c.decodeIfPresent(String.self, forKey: .unit) ?? "")
+    }
 }
 
 struct Alarm: Hashable, Codable {
@@ -133,6 +160,10 @@ struct AIArticle: Identifiable, Hashable {
     var minutes: Int
     var accent: Accent
     var icon: String
+    /// Set for live stories: where the full article lives.
+    var url: String? = nil
+    var isLive: Bool = false
+    var summarisedByAI: Bool = false
 }
 
 enum MangaArtStyle: String, CaseIterable, Hashable {

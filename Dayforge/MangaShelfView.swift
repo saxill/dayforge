@@ -63,6 +63,7 @@ struct MangaShelfView: View {
         .sheet(item: $parsedBackup) { backup in
             ImportBackupSheet(backup: backup)
                 .presentationDragIndicator(.visible)
+.themedSheet()
         }
         .alert("Couldn't import", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
             Button("OK", role: .cancel) {}
@@ -103,7 +104,9 @@ struct MangaShelfView: View {
     // MARK: Tabs
 
     private var shelfTabs: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
             ForEach(ShelfTab.allCases) { item in
                 Button {
                     tab = item
@@ -122,7 +125,7 @@ struct MangaShelfView: View {
                     .font(.system(size: 14, weight: .bold, design: .rounded))
                     .lineLimit(1)
                     .fixedSize()
-                    .foregroundStyle(tab == item ? .white : Theme.ink)
+                    .foregroundStyle(tab == item ? Theme.onInk : Theme.ink)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
                     .background(tab == item ? Theme.ink : Theme.ink.opacity(0.07), in: Capsule())
@@ -131,7 +134,8 @@ struct MangaShelfView: View {
                 .accessibilityLabel(item == .updates && !app.updates.isEmpty ? "Updates, \(app.updates.count) new" : item.rawValue)
                 .accessibilityAddTraits(tab == item ? [.isSelected] : [])
             }
-            Spacer(minLength: 0)
+                }
+            }
             Button {
                 showFilePicker = true
             } label: {

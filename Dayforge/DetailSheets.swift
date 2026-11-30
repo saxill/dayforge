@@ -38,7 +38,17 @@ struct ArticleDetailSheet: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    Text("Sample story written for Dayforge. Not real news.")
+                    if let link = article.url.flatMap(URL.init(string:)) {
+                        Link(destination: link) {
+                            Label("Read the full story", systemImage: "arrow.up.right")
+                        }
+                        .buttonStyle(FilledButtonStyle(tint: Theme.moss))
+                        .padding(.top, 4)
+                    }
+
+                    Text(article.isLive
+                         ? "Source: \(article.tag). Summary taken from the publisher's feed."
+                         : "Sample story written for Dayforge. Not real news.")
                         .font(.system(size: 12, design: .rounded))
                         .foregroundStyle(Theme.inkSoft)
                         .padding(.top, 8)

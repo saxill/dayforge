@@ -64,6 +64,7 @@ struct HabitManagerSheet: View {
                 }
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+.themedSheet()
             }
         }
     }
@@ -134,6 +135,10 @@ private struct HabitEditorSheet: View {
     @State private var icon: String
     @State private var accent: Accent
     @State private var isDone: Bool
+    @State private var isCounter: Bool
+    @State private var target: Int
+    @State private var unit: String
+    private let initialCount: Int
 
     private let icons = ["checkmark.circle.fill", "drop.fill", "figure.walk", "book.fill", "pencil.line", "heart.fill", "moon.stars.fill", "figure.run"]
 
@@ -148,6 +153,10 @@ private struct HabitEditorSheet: View {
         _icon = State(initialValue: habit.icon)
         _accent = State(initialValue: habit.accent)
         _isDone = State(initialValue: habit.isDone)
+        _isCounter = State(initialValue: habit.isCounter)
+        _target = State(initialValue: max(2, habit.target))
+        _unit = State(initialValue: habit.unit)
+        initialCount = habit.count
     }
 
     private var trimmedTitle: String {
@@ -163,6 +172,8 @@ private struct HabitEditorSheet: View {
                     textFields
                     iconPicker
                     accentPicker
+
+                    counterSection
 
                     Toggle("Completed today", isOn: $isDone)
                         .tint(Theme.moss)
@@ -287,11 +298,32 @@ private struct HabitEditorSheet: View {
         }
     }
 
+    private var counterSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Toggle("Count it (like glasses of water)", isOn: $isCounter)
+                .tint(Theme.moss)
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
+            if isCounter {
+                Stepper("Daily goal: \(target)", value: $target, in: 2...99)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                TextField("Unit, e.g. glasses", text: $unit)
+                    .font(.system(size: 16, design: .rounded))
+                    .padding(16)
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
+            }
+        }
+    }
+
     private func save() {
         guard canSave else { return }
+        let goal = isCounter ? target : 1
+        let count = isCounter ? (isDone ? max(initialCount, goal) : min(initialCount, goal - 1)) : 0
         onSave(Habit(id: habitID, title: trimmedTitle,
                      detail: detail.trimmingCharacters(in: .whitespacesAndNewlines), icon: icon,
-                     accent: accent, streak: initialStreak, isDone: isDone))
+                     accent: accent, streak: initialStreak, isDone: isCounter ? count >= goal : isDone,
+                     target: goal, count: count,
+                     unit: isCounter ? unit.trimmingCharacters(in: .whitespacesAndNewlines) : ""))
         dismiss()
     }
 }

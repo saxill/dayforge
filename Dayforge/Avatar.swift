@@ -33,6 +33,27 @@ struct AvatarView: View {
     }
 }
 
+/// The profile photo is also kept in its own file, written the moment it changes, so a sync with an older
+/// cloud copy (which has no photo) can never wipe it.
+enum AvatarStore {
+    private static var file: URL? {
+        guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        let dir = base.appendingPathComponent("Dayforge", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("avatar.jpg")
+    }
+
+    static func save(_ data: Data?) {
+        guard let file else { return }
+        if let data { try? data.write(to: file, options: .atomic) } else { try? FileManager.default.removeItem(at: file) }
+    }
+
+    static func load() -> Data? {
+        guard let file else { return nil }
+        return try? Data(contentsOf: file)
+    }
+}
+
 enum AvatarImage {
     /// Shrinks a picked photo to a square-ish 400 px JPEG so it syncs quickly.
     static func prepare(_ raw: Data) -> Data? {

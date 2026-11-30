@@ -39,10 +39,10 @@ struct PulseCard: View {
         VStack(spacing: 16) {
             HStack(spacing: 18) {
                 ZStack {
-                    ProgressRing(progress: Double(app.pulse) / 100, lineWidth: 11, tint: .white)
+                    ProgressRing(progress: Double(app.pulse) / 100, lineWidth: 11, tint: Theme.onBrand)
                     Text("\(app.pulse)")
                         .font(Theme.number(30))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onBrand)
                 }
                 .frame(width: 92, height: 92)
 
@@ -51,25 +51,25 @@ struct PulseCard: View {
                         Text("Dayforge pulse")
                             .font(.system(size: 13, weight: .bold, design: .rounded))
                             .tracking(0.8)
-                            .foregroundStyle(.white.opacity(0.8))
+                            .foregroundStyle(Theme.onBrand.opacity(0.8))
                         Spacer(minLength: 0)
                         Button(action: makeShareImage) {
                             Image(systemName: "square.and.arrow.up")
                                 .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Theme.onBrand)
                                 .padding(8)
-                                .background(.white.opacity(0.16), in: Circle())
+                                .background(Theme.onBrand.opacity(0.16), in: Circle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Share your Dayforge pulse")
                     }
                     Text(message)
                         .font(.system(size: 18, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onBrand)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("\(app.habitsDone) of \(app.habits.count) habits, \(app.focusMinutesToday) focus min")
                         .font(.system(size: 13, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.82))
+                        .foregroundStyle(Theme.onBrand.opacity(0.82))
                 }
                 Spacer(minLength: 0)
             }
@@ -85,10 +85,10 @@ struct PulseCard: View {
                         .font(.system(size: 11, weight: .bold))
                 }
                 .font(.system(size: 13, weight: .bold, design: .rounded))
-                .foregroundStyle(Theme.deep)
+                .foregroundStyle(Theme.onBrand == .white ? Theme.deep : .white)
                 .padding(.horizontal, 13)
                 .padding(.vertical, 11)
-                .background(.white.opacity(0.92), in: Capsule())
+                .background(Theme.onBrand.opacity(0.92), in: Capsule())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(nextMoveTitle)
@@ -105,6 +105,7 @@ struct PulseCard: View {
         .sheet(isPresented: shareSheetPresented) {
             if let shareImage {
                 PulseShareSheet(image: shareImage)
+                    .themedSheet()
             }
         }
     }
@@ -249,9 +250,9 @@ struct HabitsCard: View {
 
                 VStack(spacing: 4) {
                     ForEach(app.habits) { habit in
-                        HabitRow(habit: habit) {
+                        HabitRow(habit: habit, toggle: {
                             withAnimation(.snappy) { app.toggleHabit(habit.id) }
-                        }
+                        }, minus: { withAnimation(.snappy) { app.addCount(habit.id, by: -1) } })
                     }
                 }
             }
@@ -263,6 +264,7 @@ struct HabitsCard: View {
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
+.themedSheet()
         }
     }
 }
@@ -270,6 +272,8 @@ struct HabitsCard: View {
 struct HabitRow: View {
     var habit: Habit
     var toggle: () -> Void
+
+    var minus: (() -> Void)? = nil
 
     var body: some View {
         Button(action: toggle) {
@@ -280,15 +284,34 @@ struct HabitRow: View {
                         .font(.system(size: 16, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.ink)
                         .strikethrough(habit.isDone, color: Theme.inkSoft)
-                    Text("\(habit.detail) · \(habit.streak) day streak")
+                    Text(habit.isCounter ? "\(habit.countText) · \(habit.streak) day streak" : "\(habit.detail) · \(habit.streak) day streak")
                         .font(.system(size: 12, design: .rounded))
                         .foregroundStyle(Theme.inkSoft)
                 }
                 Spacer()
-                Image(systemName: habit.isDone ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(habit.isDone ? Theme.moss : Theme.inkSoft.opacity(0.5))
-                    .symbolEffect(.bounce, value: habit.isDone)
+                if habit.isCounter, let minus, habit.count > 0 {
+                    Button(action: minus) {
+                        Image(systemName: "minus.circle")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(Theme.inkSoft)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove one from \(habit.title)")
+                }
+                if habit.isCounter {
+                    ZStack {
+                        ProgressRing(progress: Double(habit.count) / Double(max(1, habit.target)), lineWidth: 4, tint: habit.accent.color)
+                        Image(systemName: habit.isDone ? "checkmark" : "plus")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(habit.accent.color)
+                    }
+                    .frame(width: 30, height: 30)
+                } else {
+                    Image(systemName: habit.isDone ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 26, weight: .semibold))
+                        .foregroundStyle(habit.isDone ? Theme.moss : Theme.inkSoft.opacity(0.5))
+                        .symbolEffect(.bounce, value: habit.isDone)
+                }
             }
             .padding(.vertical, 6)
             .contentShape(Rectangle())
@@ -361,6 +384,7 @@ struct AlarmCard: View {
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
+.themedSheet()
         }
     }
 }
@@ -439,12 +463,19 @@ struct SpendingCard: View {
             .accessibilityHint("Opens a form to log an expense")
         }
         .dayCard()
+        .onChange(of: app.requestEditBudget) { _, wanted in
+            if wanted { showBudget = true; app.requestEditBudget = false }
+        }
+        .onAppear {
+            if app.requestEditBudget { showBudget = true; app.requestEditBudget = false }
+        }
         .sheet(isPresented: $showBudget) {
             BudgetSheet(currentBudget: app.monthlyBudget) { value in
                 _ = app.setMonthlyBudget(value)
             }
             .presentationDetents([.medium])
             .presentationDragIndicator(.visible)
+.themedSheet()
         }
     }
 }
