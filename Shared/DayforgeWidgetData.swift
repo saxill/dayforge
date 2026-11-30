@@ -150,6 +150,13 @@ enum FocusWidgetStore {
 }
 
 enum HabitsWidgetStore {
+    /// The counter habit you changed most recently. The Water widget shows this one, so it always follows the
+    /// habit you are actually counting, even when you have more than one counter.
+    static var lastCounterID: String? {
+        get { UserDefaults(suiteName: "group.com.omnirush.dayforge")?.string(forKey: "lastCounterHabitID") }
+        set { UserDefaults(suiteName: "group.com.omnirush.dayforge")?.set(newValue, forKey: "lastCounterHabitID") }
+    }
+
     static var snapshot: HabitsWidgetSnapshot {
         get { DayforgeWidgetStorage.read(HabitsWidgetSnapshot.self, key: "habitsWidgetSnapshot", fallback: .empty) }
         set { DayforgeWidgetStorage.write(newValue, key: "habitsWidgetSnapshot") }

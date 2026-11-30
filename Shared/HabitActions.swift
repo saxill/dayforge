@@ -33,11 +33,21 @@ enum HabitActionStore {
     }
 }
 
+/// Asks every widget to rebuild. The tapped widget refreshes by itself when the intent returns, and a reload
+/// requested at that same instant is coalesced with it, so the other widgets were left showing the old count.
+/// Reloading again a moment later, after the system has settled, is what updates them.
+func reloadEveryWidget() async {
+    WidgetCenter.shared.reloadAllTimelines()
+    try? await Task.sleep(nanoseconds: 600_000_000)
+    WidgetCenter.shared.reloadAllTimelines()
+}
+
 /// Applies a tap to the widget's snapshot so it updates instantly.
 private func applyToSnapshot(habitID: String, delta: Int, setDone: Bool?) {
     var snapshot = HabitsWidgetStore.snapshot
     guard let index = snapshot.items.firstIndex(where: { $0.id == habitID }) else { return }
     if snapshot.items[index].isCounter {
+        HabitsWidgetStore.lastCounterID = habitID
         let next = min(999, max(0, snapshot.items[index].count + delta))
         snapshot.items[index].count = next
         snapshot.items[index].isDone = next >= snapshot.items[index].target
@@ -62,8 +72,7 @@ struct ToggleHabitIntent: AppIntent {
         let target = !(current?.isDone ?? false)
         applyToSnapshot(habitID: habitID, delta: 0, setDone: target)
         HabitActionStore.enqueue(PendingHabitAction(habitID: habitID, delta: 0, setDone: target, date: Date()))
-        WidgetCenter.shared.reloadTimelines(ofKind: "DayforgeHabits")
-        WidgetCenter.shared.reloadTimelines(ofKind: "DayforgeWater")
+        await reloadEveryWidget()
         return .result()
     }
 }
@@ -81,8 +90,7 @@ struct AddHabitCountIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         applyToSnapshot(habitID: habitID, delta: delta, setDone: nil)
         HabitActionStore.enqueue(PendingHabitAction(habitID: habitID, delta: delta, setDone: nil, date: Date()))
-        WidgetCenter.shared.reloadTimelines(ofKind: "DayforgeHabits")
-        WidgetCenter.shared.reloadTimelines(ofKind: "DayforgeWater")
+        await reloadEveryWidget()
         return .result()
     }
 }

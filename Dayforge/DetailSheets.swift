@@ -4,6 +4,16 @@ import UniformTypeIdentifiers
 struct ArticleDetailSheet: View {
     var article: AIArticle
     @Environment(\.dismiss) private var dismiss
+    @State private var fullText: [String]?
+    @State private var loadingText = false
+
+    private var engineName: String {
+        switch article.engine {
+        case "nim": return "NVIDIA NIM"
+        case "workers-ai": return "WORKERS AI"
+        default: return "AI"
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -23,14 +33,36 @@ struct ArticleDetailSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
 
-                    Text(article.summary)
-                        .font(.system(size: 17, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.inkSoft)
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label(article.summarisedByAI ? "AI SUMMARY \u{00B7} \(engineName)" : "FROM THE PUBLISHER'S FEED",
+                              systemImage: article.summarisedByAI ? "sparkles" : "newspaper")
+                            .font(.system(size: 11, weight: .heavy, design: .rounded)).tracking(0.8)
+                            .foregroundStyle(article.summarisedByAI ? Theme.moss : Theme.inkSoft)
+                        Text(article.summary)
+                            .font(.system(size: 17, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Theme.inkSoft)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
 
                     Divider()
 
-                    ForEach(Array(article.paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                    if loadingText {
+                        HStack(spacing: 8) {
+                            ProgressView().tint(Theme.ink)
+                            Text("Loading the full article…")
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .foregroundStyle(Theme.inkSoft)
+                        }
+                    }
+
+                    if article.isLive {
+                        Label(fullText != nil ? "FULL ARTICLE \u{00B7} \(article.tag.uppercased())" : "BRIEF",
+                              systemImage: fullText != nil ? "doc.text" : "text.alignleft")
+                            .font(.system(size: 11, weight: .heavy, design: .rounded)).tracking(0.8)
+                            .foregroundStyle(Theme.inkSoft)
+                    }
+
+                    ForEach(Array((fullText ?? article.paragraphs).enumerated()), id: \.offset) { _, paragraph in
                         Text(paragraph)
                             .font(.system(size: 17, design: .serif))
                             .lineSpacing(5)
@@ -46,9 +78,9 @@ struct ArticleDetailSheet: View {
                         .padding(.top, 4)
                     }
 
-                    Text(article.isLive
-                         ? "Source: \(article.tag). Summary taken from the publisher's feed."
-                         : "Sample story written for Dayforge. Not real news.")
+                    Text(!article.isLive
+                         ? "Sample story written for Dayforge. Not real news."
+                         : "Source: \(article.tag). " + (fullText != nil ? "Full text from the publisher's page. " : "") + (article.summarisedByAI ? "The summary at the top is AI-written; the rest is the publisher's own text." : "Summary taken from the publisher's feed."))
                         .font(.system(size: 12, design: .rounded))
                         .foregroundStyle(Theme.inkSoft)
                         .padding(.top, 8)
@@ -56,6 +88,12 @@ struct ArticleDetailSheet: View {
                 .padding(22)
             }
             .background(Theme.background.ignoresSafeArea())
+            .task {
+                guard article.isLive, let link = article.url, fullText == nil else { return }
+                loadingText = true
+                fullText = await CloudClient.articleText(for: link)
+                loadingText = false
+            }
             .navigationTitle("AI Brief")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -330,13 +330,19 @@ struct WaterProvider: TimelineProvider {
     }
     func getSnapshot(in context: Context, completion: @escaping (WaterEntry) -> Void) { completion(Self.read()) }
     func getTimeline(in context: Context, completion: @escaping (Timeline<WaterEntry>) -> Void) {
-        completion(Timeline(entries: [Self.read()], policy: .never))
+        completion(Timeline(entries: [Self.read()], policy: .after(Date().addingTimeInterval(5 * 60))))
     }
 
     /// The water habit if there is one, otherwise the first counter habit.
     static func read() -> WaterEntry {
         let items = HabitsWidgetStore.snapshot.items
-        let habit = items.first { $0.id == "water" && $0.isCounter } ?? items.first { $0.isCounter }
+        // The habit you count water with: the built-in one, else any counter that looks like water, else the
+        // first counter. Without the middle step a different counter habit could be shown instead.
+        let habit = HabitsWidgetStore.lastCounterID.flatMap { id in items.first { $0.id == id && $0.isCounter } }
+            ?? items.first { $0.isCounter && $0.title.lowercased().contains("drink water") }
+            ?? items.first { $0.id == "water" && $0.isCounter }
+            ?? items.first { $0.isCounter && ($0.icon == "drop.fill" || $0.title.lowercased().contains("water")) }
+            ?? items.first { $0.isCounter }
         return WaterEntry(date: Date(), habit: habit)
     }
 }

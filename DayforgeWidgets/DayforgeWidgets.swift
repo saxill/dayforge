@@ -224,7 +224,7 @@ struct HabitsProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<HabitsEntry>) -> Void) {
-        completion(Timeline(entries: [HabitsEntry(date: Date(), snapshot: HabitsWidgetStore.snapshot)], policy: .never))
+        completion(Timeline(entries: [HabitsEntry(date: Date(), snapshot: HabitsWidgetStore.snapshot)], policy: .after(Date().addingTimeInterval(5 * 60))))
     }
 }
 

@@ -45,7 +45,7 @@ struct DiscoverView: View {
         .scrollIndicators(.hidden)
         .refreshable {
             // The system spinner stays until this finishes, so it always matches the real fetch.
-            await app.refreshNews()
+            await app.refreshNews(force: true)
             if app.newsState == .failed {
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
             } else {
@@ -91,7 +91,10 @@ struct DiscoverView: View {
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.inkSoft)
                 } else if let updated = app.newsUpdatedAt, CloudClient.lastNewsProblem == nil {
-                    Label("Updated \(updated.formatted(.relative(presentation: .named))). Pull down to refresh.", systemImage: "arrow.down")
+                    Label(app.newsNewCount > 0
+                          ? "\(app.newsNewCount) new \(app.newsNewCount == 1 ? "story" : "stories"). Checked \(updated.formatted(date: .omitted, time: .shortened))."
+                          : "No new stories. Checked \(updated.formatted(date: .omitted, time: .shortened)).",
+                          systemImage: app.newsNewCount > 0 ? "sparkles" : "checkmark.circle")
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.inkSoft)
                 } else if let problem = CloudClient.lastNewsProblem {
@@ -117,13 +120,36 @@ struct DiscoverView: View {
 struct ArticleRow: View {
     var article: AIArticle
 
+    /// Long publisher names wrapped onto three lines in the card, so the list uses shorter ones.
+    private var shortTag: String {
+        switch article.tag {
+        case "MIT Technology Review": return "MIT Review"
+        case "Hacker News": return "HN"
+        default: return article.tag
+        }
+    }
+
     var body: some View {
         HStack(spacing: 14) {
             IconBadge(systemName: article.icon, accent: article.accent, size: 52)
             VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    TagPill(text: article.tag, accent: article.accent)
-                    Text("\(article.minutes) min")
+                HStack(spacing: 6) {
+                    TagPill(text: shortTag, accent: article.accent)
+                        .layoutPriority(1)
+                    if article.summarisedByAI {
+                        HStack(spacing: 3) {
+                            Image(systemName: "sparkles").font(.system(size: 9, weight: .bold))
+                            Text("AI").font(.system(size: 10, weight: .heavy, design: .rounded))
+                        }
+                        .foregroundStyle(Theme.readable(on: Theme.moss))
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(Theme.moss, in: Capsule())
+                        .fixedSize()
+                        .accessibilityLabel("AI summary")
+                    }
+                    Text(article.published.map { $0.formatted(.relative(presentation: .numeric, unitsStyle: .narrow)) } ?? "\(article.minutes) min")
+                        .lineLimit(1)
+                        .fixedSize()
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.inkSoft)
                 }

@@ -14,7 +14,7 @@
 //   GET  /news                                   -> {articles, updatedAt} (public, cached 30 min)
 // Every route except register/login/news needs "Authorization: Bearer <token>".
 
-import { getNews } from "./news.js";
+import { getNews, getArticleText } from "./news.js";
 
 const SESSION_TTL = 60 * 60 * 24 * 90; // 90 days
 const INVITE_TTL = 60 * 60 * 24 * 7; // 7 days
@@ -347,7 +347,8 @@ export default {
     try {
       if (url.pathname === "/" && request.method === "GET") return json({ ok: true, service: "dayforge-sync" });
 
-      if (url.pathname === "/news" && request.method === "GET") return json(await getNews(env, ctx));
+      if (url.pathname === "/article" && request.method === "GET") return json(await getArticleText(url.searchParams.get("url") || ""));
+      if (url.pathname === "/news" && request.method === "GET") return json(await getNews(env, ctx, url.searchParams.get("refresh") === "1"));
 
       if (url.pathname === "/auth/register" && request.method === "POST") {
         const body = await readJSON(request);

@@ -13,6 +13,8 @@ final class AppState: ObservableObject {
     @Published var requestEditBudget = false
     @Published var newsUpdatedAt: Date?
     @Published var newsError: String?
+    /// Stories that were not in the list before the last refresh.
+    @Published var newsNewCount = 0
     /// The manga library: which series are followed, and how far each one has been read.
     @Published var library: [String: LibraryStatus] = [:] { didSet { publishMangaWidget() } }
     @Published var lastRead: [String: Double] = [:] { didSet { publishMangaWidget() } }
@@ -126,6 +128,7 @@ final class AppState: ObservableObject {
     func toggleHabit(_ id: String) {
         guard let index = habits.firstIndex(where: { $0.id == id }) else { return }
         if habits[index].isCounter {
+            HabitsWidgetStore.lastCounterID = id
             // Tapping a counter habit adds one; tapping a finished one starts the count over.
             habits[index].count = habits[index].isDone ? 0 : habits[index].count + 1
             habits[index].isDone = habits[index].count >= habits[index].target
@@ -140,6 +143,7 @@ final class AppState: ObservableObject {
     /// Adds to (or removes from) a counter habit, e.g. one more glass of water.
     func addCount(_ id: String, by delta: Int) {
         guard let index = habits.firstIndex(where: { $0.id == id }), habits[index].isCounter else { return }
+        HabitsWidgetStore.lastCounterID = id
         habits[index].count = min(999, max(0, habits[index].count + delta))
         habits[index].isDone = habits[index].count >= habits[index].target
         persistHabits()
@@ -355,17 +359,19 @@ final class AppState: ObservableObject {
 
     /// Pulls the live AI brief. Keeps the last good copy (or the samples) if the network fails.
     @MainActor
-    func refreshNews() async {
+    func refreshNews(force: Bool = false) async {
         // Already fetching (launch, foreground and pull-to-refresh can overlap): wait for that one instead.
         if newsState == .loading { while newsState == .loading { try? await Task.sleep(nanoseconds: 100_000_000) }; return }
         newsState = .loading
         // Run in its own task. SwiftUI cancels a refreshable's task when the screen re-renders, and that
         // cancelled the request ("cancelled") before it could finish.
         let result: Result<[AIArticle], Error> = await Task { () -> Result<[AIArticle], Error> in
-            do { return .success(try await CloudClient.news()) } catch { return .failure(error) }
+            do { return .success(try await CloudClient.news(refresh: force)) } catch { return .failure(error) }
         }.value
         switch result {
         case .success(let live) where !live.isEmpty:
+            let known = Set(articles.map(\.id))
+            newsNewCount = articles.first?.isLive == true ? live.filter { !known.contains($0.id) }.count : live.count
             articles = live
             NewsCache.save(live)
             newsUpdatedAt = Date()

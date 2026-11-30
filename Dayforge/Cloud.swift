@@ -61,19 +61,38 @@ enum CloudClient {
             var minutes: Int
             var url: String
             var summarisedByAI: Bool?
+            var publishedAt: Double?
+            var engine: String?
         }
         var articles: [Item]
     }
 
     /// Live AI headlines from the sync service (public, no account needed).
+    private struct ArticleTextResponse: Decodable {
+        var paragraphs: [String]?
+        var error: String?
+    }
+
+    /// The readable text of a story, pulled on demand by the sync service from the publisher's page.
+    static func articleText(for link: String) async -> [String]? {
+        var components = URLComponents(string: syncURL + "/article")
+        components?.queryItems = [URLQueryItem(name: "url", value: link)]
+        guard let url = components?.url,
+              let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 40)),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let decoded = try? JSONDecoder().decode(ArticleTextResponse.self, from: data),
+              let paragraphs = decoded.paragraphs, paragraphs.count >= 2 else { return nil }
+        return paragraphs
+    }
+
     /// Why the last news request did not use the sync service, shown in Discover so a failure is never silent.
     nonisolated(unsafe) static var lastNewsProblem: String?
 
-    static func news() async throws -> [AIArticle] {
+    static func news(refresh: Bool = false) async throws -> [AIArticle] {
         lastNewsProblem = nil
         var decodedArticles: NewsResponse?
         do {
-            guard let url = URL(string: syncURL + "/news") else { throw CloudError(message: "bad URL") }
+            guard let url = URL(string: syncURL + "/news" + (refresh ? "?refresh=1" : "")) else { throw CloudError(message: "bad URL") }
             let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 45))
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard status == 200 else { throw CloudError(message: "server answered \(status)") }
@@ -95,7 +114,9 @@ enum CloudClient {
             AIArticle(id: item.id, tag: item.tag, title: item.title, summary: item.summary,
                       paragraphs: item.paragraphs, minutes: item.minutes, accent: accents[index % accents.count],
                       icon: icons[index % icons.count], url: item.url, isLive: true,
-                      summarisedByAI: item.summarisedByAI ?? false)
+                      summarisedByAI: item.summarisedByAI ?? false,
+                      published: item.publishedAt.map { Date(timeIntervalSince1970: $0 / 1000) },
+                      engine: item.engine)
         }
     }
 
@@ -431,13 +452,13 @@ enum NewsCache {
 
     private struct Stored: Codable {
         var id: String, tag: String, title: String, summary: String, paragraphs: [String]
-        var minutes: Int, accent: String, icon: String, url: String?, ai: Bool
+        var minutes: Int, accent: String, icon: String, url: String?, ai: Bool, published: Date?, engine: String?
     }
 
     static func save(_ articles: [AIArticle]) {
         let stored = articles.map { Stored(id: $0.id, tag: $0.tag, title: $0.title, summary: $0.summary,
                                            paragraphs: $0.paragraphs, minutes: $0.minutes, accent: $0.accent.rawValue,
-                                           icon: $0.icon, url: $0.url, ai: $0.summarisedByAI) }
+                                           icon: $0.icon, url: $0.url, ai: $0.summarisedByAI, published: $0.published, engine: $0.engine) }
         if let file, let data = try? JSONEncoder().encode(stored) { try? data.write(to: file, options: .atomic) }
     }
 
@@ -447,6 +468,6 @@ enum NewsCache {
         return stored.map { AIArticle(id: $0.id, tag: $0.tag, title: $0.title, summary: $0.summary,
                                       paragraphs: $0.paragraphs, minutes: $0.minutes,
                                       accent: Accent(rawValue: $0.accent) ?? .moss, icon: $0.icon,
-                                      url: $0.url, isLive: true, summarisedByAI: $0.ai) }
+                                      url: $0.url, isLive: true, summarisedByAI: $0.ai, published: $0.published, engine: $0.engine) }
     }
 }

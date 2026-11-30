@@ -164,6 +164,9 @@ struct AIArticle: Identifiable, Hashable {
     var url: String? = nil
     var isLive: Bool = false
     var summarisedByAI: Bool = false
+    var published: Date? = nil
+    /// Who wrote the summary: "nim", "workers-ai" or "feed" (the publisher's own text).
+    var engine: String? = nil
 }
 
 enum MangaArtStyle: String, CaseIterable, Hashable {

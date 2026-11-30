@@ -104,6 +104,8 @@ struct TagPill: View {
     var body: some View {
         Text(text)
             .font(.system(size: 12, weight: .bold, design: .rounded))
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
             .foregroundStyle(accent.color)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)

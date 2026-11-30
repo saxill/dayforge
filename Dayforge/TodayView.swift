@@ -44,7 +44,7 @@ struct TodayView: View {
             }
             .refreshable {
                 app.drainPending()
-                await app.refreshNews()
+                await app.refreshNews(force: true)
                 UINotificationFeedbackGenerator().notificationOccurred(app.newsState == .failed ? .error : .success)
             }
             .scrollIndicators(.hidden)
