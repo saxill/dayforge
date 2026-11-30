@@ -111,10 +111,21 @@ enum Theme {
     /// their default text colour from the window, so this is what keeps them readable on Midnight and Mono.
     static func applyInterfaceStyle() {
         let style: UIUserInterfaceStyle = preset.isDark ? .dark : .light
+        // The pull-to-refresh spinner is grey by default, which disappears on dark themes.
+        UIRefreshControl.appearance().tintColor = UIColor(Theme.ink)
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows { Self.tintRefreshControls(in: window) }
+        }
         for scene in UIApplication.shared.connectedScenes {
             guard let windowScene = scene as? UIWindowScene else { continue }
             for window in windowScene.windows { window.overrideUserInterfaceStyle = style }
         }
+    }
+
+    private static func tintRefreshControls(in view: UIView) {
+        if let control = view as? UIRefreshControl { control.tintColor = UIColor(Theme.ink) }
+        for sub in view.subviews { tintRefreshControls(in: sub) }
     }
 
     /// Text on the brand colour (the Pulse card, filled buttons).

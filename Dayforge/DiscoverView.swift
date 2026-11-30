@@ -43,6 +43,15 @@ struct DiscoverView: View {
             .animation(.snappy, value: segment)
         }
         .scrollIndicators(.hidden)
+        .refreshable {
+            // The system spinner stays until this finishes, so it always matches the real fetch.
+            await app.refreshNews()
+            if app.newsState == .failed {
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+            } else {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            }
+        }
         .background(Theme.background.ignoresSafeArea())
         .sheet(item: $selectedArticle) { article in
             ArticleDetailSheet(article: article)
@@ -65,8 +74,28 @@ struct DiscoverView: View {
                 .dayCard()
         } else {
             VStack(spacing: 14) {
-                if app.newsState == .failed {
-                    Label("Couldn't refresh the news. Showing the last brief.", systemImage: "wifi.slash")
+                if app.newsState == .loading {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small).tint(Theme.ink)
+                        Text("Refreshing the news…")
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Theme.ink)
+                    }
+                    .transition(.opacity)
+                } else if app.newsState == .failed {
+                    Label("Couldn't refresh the news. Showing the last brief.\(app.newsError.map { " (\($0))" } ?? "")", systemImage: "wifi.slash")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.inkSoft)
+                } else if app.articles.first?.isLive != true {
+                    Label("Sample stories. Live news hasn't loaded yet.", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.inkSoft)
+                } else if let updated = app.newsUpdatedAt, CloudClient.lastNewsProblem == nil {
+                    Label("Updated \(updated.formatted(.relative(presentation: .named))). Pull down to refresh.", systemImage: "arrow.down")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.inkSoft)
+                } else if let problem = CloudClient.lastNewsProblem {
+                    Label("Live from the feeds (service: \(problem)).", systemImage: "dot.radiowaves.left.and.right")
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.inkSoft)
                 }

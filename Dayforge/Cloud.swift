@@ -66,14 +66,27 @@ enum CloudClient {
     }
 
     /// Live AI headlines from the sync service (public, no account needed).
+    /// Why the last news request did not use the sync service, shown in Discover so a failure is never silent.
+    nonisolated(unsafe) static var lastNewsProblem: String?
+
     static func news() async throws -> [AIArticle] {
-        guard let url = URL(string: syncURL + "/news"),
-              let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 20)),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let decoded = try? JSONDecoder().decode(NewsResponse.self, from: data), !decoded.articles.isEmpty else {
-            // The /news route is not deployed (or is down): read the public feeds on the device instead.
+        lastNewsProblem = nil
+        var decodedArticles: NewsResponse?
+        do {
+            guard let url = URL(string: syncURL + "/news") else { throw CloudError(message: "bad URL") }
+            let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 45))
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 else { throw CloudError(message: "server answered \(status)") }
+            let decoded = try JSONDecoder().decode(NewsResponse.self, from: data)
+            if decoded.articles.isEmpty { throw CloudError(message: "server sent no stories") }
+            decodedArticles = decoded
+        } catch {
+            lastNewsProblem = (error as? CloudError)?.message ?? error.localizedDescription
+        }
+        guard let decoded = decodedArticles else {
+            // The sync service did not answer: read the public feeds on the device instead.
             let direct = await NewsFeed.fetchLive()
-            if direct.isEmpty { throw CloudError(message: "News is unavailable.") }
+            if direct.isEmpty { throw CloudError(message: "News is unavailable (\(lastNewsProblem ?? "unknown")).") }
             return direct
         }
         let accents: [Accent] = [.moss, .clay, .blue, .yellow]

@@ -5,3 +5,6 @@ compatibility_date = "2025-01-01"
 [[kv_namespaces]]
 binding = "DAYFORGE"
 id = "replace-with-your-kv-namespace-id"
+
+[ai]
+binding = "AI"

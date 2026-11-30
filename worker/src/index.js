@@ -333,7 +333,7 @@ function motivationInput(body) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") {
       return new Response(null, {
         headers: {
@@ -347,7 +347,7 @@ export default {
     try {
       if (url.pathname === "/" && request.method === "GET") return json({ ok: true, service: "dayforge-sync" });
 
-      if (url.pathname === "/news" && request.method === "GET") return json(await getNews(env));
+      if (url.pathname === "/news" && request.method === "GET") return json(await getNews(env, ctx));
 
       if (url.pathname === "/auth/register" && request.method === "POST") {
         const body = await readJSON(request);

@@ -7,7 +7,7 @@ const FEEDS = [
   { name: "Hacker News", url: "https://hnrss.org/newest?q=LLM+OR+%22AI%22&points=100" },
 ];
 
-const CACHE_KEY = "news:v1";
+const CACHE_KEY = "news:v3";
 const CACHE_TTL_SECONDS = 30 * 60;
 const MAX_ITEMS = 8;
 
@@ -61,6 +61,51 @@ function fallbackArticle(item) {
   return { summary, paragraphs: rest.length ? [rest.join(" ")] : [item.body || summary] };
 }
 
+const AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const SUMMARY_TTL_SECONDS = 3 * 24 * 60 * 60;
+
+// Writes the summary with Cloudflare Workers AI (the `AI` binding, no API key). Results are cached per story so a
+// story is only summarised once. If the binding is missing or the model fails, the feed's own text is used.
+async function aiArticle(env, item, id) {
+  if (!env.AI) return null;
+  const cacheKey = `sum2:${id}`;
+  const cached = await env.DAYFORGE.get(cacheKey);
+  if (cached) {
+    try { return JSON.parse(cached); } catch { /* regenerate */ }
+  }
+  try {
+    const result = await env.AI.run(AI_MODEL, {
+      messages: [
+        {
+          role: "system",
+          content:
+            "You write short, neutral news briefs. Use only the facts given. Reply with JSON only: " +
+            '{"summary": "one complete sentence of 18 to 30 words that says what happened and why it matters, not a headline", "paragraphs": ["two to three sentences", "two to three sentences"]}',
+        },
+        { role: "user", content: `Title: ${item.title}\nSource: ${item.source}\nText: ${item.body}` },
+      ],
+      max_tokens: 400,
+    });
+    // Models answer in slightly different shapes: a string, an already-parsed object, or an OpenAI-style choices list.
+    const raw = result?.response ?? result?.choices?.[0]?.message?.content ?? result?.result?.response ?? "";
+    let json;
+    if (raw && typeof raw === "object") {
+      json = raw;
+    } else {
+      const text = String(raw);
+      json = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+    }
+    const summary = String(json.summary || "").trim();
+    const paragraphs = (Array.isArray(json.paragraphs) ? json.paragraphs : []).map((p) => String(p).trim()).filter(Boolean).slice(0, 3);
+    if (summary.length < 20 || paragraphs.length === 0) return null;
+    const article = { summary, paragraphs };
+    await env.DAYFORGE.put(cacheKey, JSON.stringify(article), { expirationTtl: SUMMARY_TTL_SECONDS });
+    return article;
+  } catch {
+    return null;
+  }
+}
+
 export async function buildNews(env) {
   const results = await Promise.all(FEEDS.map(fetchFeed));
   const seen = new Set();
@@ -75,8 +120,9 @@ export async function buildNews(env) {
     })
     .slice(0, MAX_ITEMS);
 
+  const written = await Promise.all(items.map((item) => aiArticle(env, item, slug(item.title))));
   const articles = items.map((item, index) => {
-    const { summary, paragraphs } = fallbackArticle(item);
+    const { summary, paragraphs } = written[index] || fallbackArticle(item);
     const words = item.body.split(/\s+/).length + summary.split(/\s+/).length;
     return {
       id: slug(item.title) || `story-${index}`,
@@ -87,21 +133,33 @@ export async function buildNews(env) {
       minutes: Math.max(1, Math.round(words / 180)),
       url: item.url,
       publishedAt: item.published,
+      summarisedByAI: Boolean(written[index]),
     };
   });
   return { articles, updatedAt: Date.now() };
 }
 
-export async function getNews(env) {
-  const cached = await env.DAYFORGE.get(CACHE_KEY);
-  if (cached) {
-    try {
-      return JSON.parse(cached);
-    } catch {
-      // fall through and rebuild
-    }
+// Stale-while-revalidate: an old copy is returned at once and rebuilt in the background, so the app never
+// waits for the AI to write a fresh brief.
+const FRESH_MS = CACHE_TTL_SECONDS * 1000;
+
+export async function getNews(env, ctx) {
+  let cached = null;
+  const raw = await env.DAYFORGE.get(CACHE_KEY);
+  if (raw) {
+    try { cached = JSON.parse(raw); } catch { cached = null; }
   }
-  const news = await buildNews(env);
-  if (news.articles.length > 0) await env.DAYFORGE.put(CACHE_KEY, JSON.stringify(news), { expirationTtl: CACHE_TTL_SECONDS });
-  return news;
+  const rebuild = async () => {
+    const news = await buildNews(env);
+    if (news.articles.length > 0) await env.DAYFORGE.put(CACHE_KEY, JSON.stringify(news), { expirationTtl: 24 * 60 * 60 });
+    return news;
+  };
+  if (cached && cached.articles && cached.articles.length > 0) {
+    if (Date.now() - (cached.updatedAt || 0) > FRESH_MS) {
+      const job = rebuild().catch(() => {});
+      if (ctx && ctx.waitUntil) ctx.waitUntil(job);
+    }
+    return cached;
+  }
+  return rebuild();
 }

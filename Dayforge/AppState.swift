@@ -11,6 +11,8 @@ final class AppState: ObservableObject {
     /// Set when the widget's Add button opens the app; Today shows the expense sheet.
     @Published var requestAddExpense = false
     @Published var requestEditBudget = false
+    @Published var newsUpdatedAt: Date?
+    @Published var newsError: String?
     /// The manga library: which series are followed, and how far each one has been read.
     @Published var library: [String: LibraryStatus] = [:] { didSet { publishMangaWidget() } }
     @Published var lastRead: [String: Double] = [:] { didSet { publishMangaWidget() } }
@@ -354,15 +356,26 @@ final class AppState: ObservableObject {
     /// Pulls the live AI brief. Keeps the last good copy (or the samples) if the network fails.
     @MainActor
     func refreshNews() async {
+        // Already fetching (launch, foreground and pull-to-refresh can overlap): wait for that one instead.
+        if newsState == .loading { while newsState == .loading { try? await Task.sleep(nanoseconds: 100_000_000) }; return }
         newsState = .loading
-        do {
-            let live = try await CloudClient.news()
-            guard !live.isEmpty else { newsState = .idle; return }
+        // Run in its own task. SwiftUI cancels a refreshable's task when the screen re-renders, and that
+        // cancelled the request ("cancelled") before it could finish.
+        let result: Result<[AIArticle], Error> = await Task { () -> Result<[AIArticle], Error> in
+            do { return .success(try await CloudClient.news()) } catch { return .failure(error) }
+        }.value
+        switch result {
+        case .success(let live) where !live.isEmpty:
             articles = live
             NewsCache.save(live)
+            newsUpdatedAt = Date()
+            newsError = nil
             newsState = .idle
             publishWidgetData()
-        } catch {
+        case .success:
+            newsState = .idle
+        case .failure(let error):
+            newsError = (error as? CloudError)?.message ?? error.localizedDescription
             newsState = .failed
         }
     }

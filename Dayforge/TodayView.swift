@@ -42,6 +42,11 @@ struct TodayView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 32)
             }
+            .refreshable {
+                app.drainPending()
+                await app.refreshNews()
+                UINotificationFeedbackGenerator().notificationOccurred(app.newsState == .failed ? .error : .success)
+            }
             .scrollIndicators(.hidden)
         }
         .background(Theme.background.ignoresSafeArea())
