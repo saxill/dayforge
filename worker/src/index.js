@@ -407,6 +407,7 @@ export default {
         // The full day by day habit history is kept apart and only ever grows, so it is always handed back whole.
         const history = JSON.parse((await env.DAYFORGE.get(`hist:${id}`)) || "{}");
         data.habitLog = mergeMax(history, data.habitLog);
+        data.brainLog = mergeMax(JSON.parse((await env.DAYFORGE.get(`bhist:${id}`)) || "{}"), data.brainLog);
         return json({ data, updatedAt });
       }
 
@@ -424,6 +425,8 @@ export default {
         const incoming = body.data;
         const old = previous ? previous.data : {};
         incoming.habitLog = mergeMax(mergeMax(history, old.habitLog), incoming.habitLog);
+        const brainHistory = JSON.parse((await env.DAYFORGE.get(`bhist:${id}`)) || "{}");
+        incoming.brainLog = mergeMax(mergeMax(brainHistory, old.brainLog), incoming.brainLog);
         incoming.drillBests = mergeMax(old.drillBests, incoming.drillBests);
         incoming.drillRounds = Math.max(Number(old.drillRounds) || 0, Number(incoming.drillRounds) || 0);
 
@@ -434,6 +437,7 @@ export default {
           if (!(await env.DAYFORGE.get(snapKey))) await env.DAYFORGE.put(snapKey, previousRaw, { expirationTtl: 30 * 24 * 60 * 60 });
         }
         await env.DAYFORGE.put(`hist:${id}`, JSON.stringify(incoming.habitLog));
+        await env.DAYFORGE.put(`bhist:${id}`, JSON.stringify(incoming.brainLog));
         await env.DAYFORGE.put(`data:${id}`, JSON.stringify({ data: incoming, updatedAt }));
         return json({ updatedAt });
       }

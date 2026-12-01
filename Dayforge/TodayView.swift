@@ -23,6 +23,7 @@ struct TodayView: View {
 
                     PulseCard(onFocus: goToFocus)
                     if app.profile.shows(.streak) { StreakCard() }
+                    if app.profile.shows(.streak) { BrainStreakCard() }
                      PartnerStatusCard { showPairing = true }
 
                     ShortcutGrid(

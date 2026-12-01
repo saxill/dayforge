@@ -526,6 +526,7 @@ struct SpendingCard: View {
 // MARK: Brain training and news
 
 struct BrainTrainingCard: View {
+    @EnvironmentObject private var app: AppState
     var action: () -> Void
 
     var body: some View {
@@ -540,7 +541,8 @@ struct BrainTrainingCard: View {
                     Text("Brain training")
                         .font(.system(size: 18, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
-                    Text("Sprint, Marathon and Daily drills. Up to level Brutal.")
+                    let streak = BrainDayLog.currentStreak()
+                    Text(streak > 0 ? "\u{1F525} \(streak) day streak \u{00B7} \(app.drillRounds) rounds" : "Sprint, Marathon and Daily drills. Up to level Brutal.")
                         .font(.system(size: 13, design: .rounded))
                         .foregroundStyle(.white.opacity(0.85))
                 }

@@ -28,3 +28,25 @@ struct StreakCard: View {
         .dayCard()
     }
 }
+
+/// Brain-training rounds per day, the same grid as the habit streak.
+struct BrainStreakCard: View {
+    @EnvironmentObject private var app: AppState
+
+    var body: some View {
+        let streak = BrainDayLog.currentStreak()
+        let total = BrainDayLog.counts().values.reduce(0, +)
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "Brain training streak", trailing: "\(streak) day\(streak == 1 ? "" : "s")")
+            ActivityHeatmap(BrainDayLog.counts(),
+                            messages: ActivityHeatmap.Messages(title: "Brain training", empty: "\(total) \(total == 1 ? "round" : "rounds")", noActivity: "0 rounds"),
+                            valueLabel: { "\(Int($0)) \(Int($0) == 1 ? "round" : "rounds")" })
+                .accessibilityLabel("Brain training rounds per day")
+            Text("Each round of a drill counts for the day. It fills in from your next round.")
+                .font(.system(size: 12, design: .rounded))
+                .foregroundStyle(Theme.inkSoft)
+        }
+        .id("\(app.drillRounds)-\(app.habitLogVersion)")
+        .dayCard()
+    }
+}

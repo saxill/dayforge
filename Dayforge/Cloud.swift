@@ -248,6 +248,8 @@ struct CloudData: Codable, Equatable {
     var savedAt: Date
     /// Habits finished per day since the first sign-in, "yyyy-MM-dd" to count. Optional so older copies still load.
     var habitLog: [String: Int]? = nil
+    /// Brain-training rounds per day, same shape.
+    var brainLog: [String: Int]? = nil
 }
 
 extension AppState {
@@ -277,7 +279,7 @@ extension AppState {
                   focusSessionsToday: focusSessionsToday, focusMinutesToday: focusMinutesToday,
                   focusStreakDays: focusStreakDays,
                   library: library.mapValues(\.rawValue), lastRead: lastRead, sourceLinks: sourceLinks,
-                  savedAt: savedAt, habitLog: HabitDayLog.all)
+                  savedAt: savedAt, habitLog: HabitDayLog.all, brainLog: BrainDayLog.all)
     }
 
     /// Replaces the local data with a snapshot (from the cloud or from disk).
@@ -302,6 +304,7 @@ extension AppState {
         sourceLinks = data.sourceLinks
         saveLibrary()
         HabitDayLog.merge(data.habitLog)
+        BrainDayLog.merge(data.brainLog)
         publishWidgetData()
         DispatchQueue.main.async { self.applyingRemote = false }
     }
@@ -401,6 +404,7 @@ extension AppState {
             if let data = remote.data {
                 // The history in the cloud only ever grows, so it is always taken, whichever copy wins below.
                 HabitDayLog.merge(data.habitLog)
+                BrainDayLog.merge(data.brainLog)
                 habitLogVersion += 1
                 let localTime = (try? FileManager.default.attributesOfItem(atPath: stateFile?.path ?? "")[.modificationDate] as? Date) ?? .distantPast
                 if preferRemote || data.savedAt > localTime {

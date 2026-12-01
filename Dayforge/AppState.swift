@@ -544,6 +544,8 @@ final class AppState: ObservableObject {
     func record(_ result: DrillResult) -> DrillResult {
         var scored = result
         drillRounds += 1
+        BrainDayLog.increment()
+        habitLogVersion += 1
         let key = drillKey(result.mode, level: result.level)
         let previous = drillBests[key]
         if result.correct > (previous ?? 0) {
