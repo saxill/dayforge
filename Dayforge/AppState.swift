@@ -13,6 +13,8 @@ final class AppState: ObservableObject {
     @Published var requestEditBudget = false
     @Published var newsUpdatedAt: Date?
     @Published var newsError: String?
+    /// Bumped when the habit history changes outside the normal flow (a cloud pull), so the heatmap redraws.
+    @Published var habitLogVersion = 0
     /// Stories that were not in the list before the last refresh.
     @Published var newsNewCount = 0
     /// The manga library: which series are followed, and how far each one has been read.
@@ -249,6 +251,15 @@ final class AppState: ObservableObject {
         return expenses.filter { calendar.isDate($0.date, equalTo: Date(), toGranularity: .month) }
     }
 
+    /// This month's spending split by category, biggest first, for the ring on the Spending card.
+    var monthlyByCategory: [(category: ExpenseCategory, total: Double)] {
+        Dictionary(grouping: currentMonthExpenses, by: \.category)
+            .map { ($0.key, $0.value.reduce(0) { $0 + $1.amount }) }
+            .filter { $0.1 > 0 }
+            .sorted { $0.1 > $1.1 }
+            .map { (category: $0.0, total: $0.1) }
+    }
+
     var monthlySpend: Double { currentMonthExpenses.reduce(0) { $0 + $1.amount } }
 
     var budgetProgress: Double { monthlyBudget > 0 ? min(1, monthlySpend / monthlyBudget) : 0 }
@@ -431,6 +442,7 @@ final class AppState: ObservableObject {
                                             focusMinutes: focusMinutesToday,
                                             brainBest: drillBests.values.max() ?? 0, brainRounds: drillRounds)
         WidgetCenter.shared.reloadTimelines(ofKind: "DayforgePulse")
+        WidgetCenter.shared.reloadTimelines(ofKind: "DayforgeHeatmap")
         WidgetCenter.shared.reloadTimelines(ofKind: "DayforgeBrain")
         publishFocusWidget()
         WidgetCenter.shared.reloadTimelines(ofKind: "DayforgeHabits")

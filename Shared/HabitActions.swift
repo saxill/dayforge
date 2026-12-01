@@ -13,22 +13,21 @@ struct PendingHabitAction: Codable {
 }
 
 enum HabitActionStore {
-    private static var defaults: UserDefaults { UserDefaults(suiteName: "group.com.omnirush.dayforge") ?? .standard }
     private static let key = "pendingHabitActions"
 
     static func enqueue(_ action: PendingHabitAction) {
         var list = pending
         list.append(action)
-        defaults.set(try? JSONEncoder().encode(Array(list.suffix(200))), forKey: key)
+        if let data = try? JSONEncoder().encode(Array(list.suffix(200))) { DayforgeWidgetStorage.writeData(data, key: key) }
     }
 
     private static var pending: [PendingHabitAction] {
-        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([PendingHabitAction].self, from: $0) } ?? []
+        DayforgeWidgetStorage.readData(key: key).flatMap { try? JSONDecoder().decode([PendingHabitAction].self, from: $0) } ?? []
     }
 
     static func takePending() -> [PendingHabitAction] {
         let list = pending
-        defaults.removeObject(forKey: key)
+        DayforgeWidgetStorage.removeData(key: key)
         return list
     }
 }

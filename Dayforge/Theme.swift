@@ -226,3 +226,10 @@ struct SoftButtonStyle: ButtonStyle {
             .opacity(configuration.isPressed ? 0.75 : 1)
     }
 }
+
+extension Theme {
+    /// Colours for the SwiftPieces Ring Breakdown that follow the app theme, so the figure and legend stay readable.
+    static var ringStyle: RingBreakdownStyle {
+        RingBreakdownStyle(blocks: [moss, blue, yellow, clay], rest: ink.opacity(0.14), ink: onBrand, text: ink, muted: inkSoft)
+    }
+}

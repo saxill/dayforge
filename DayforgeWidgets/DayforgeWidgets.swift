@@ -25,6 +25,7 @@ struct DayforgeWidgetBundle: WidgetBundle {
         WaterTrackingWidget()
         WordClockWidget()
         PulseScoreWidget()
+        HabitHeatmapWidget()
         MangaWatchListWidget()
         BrainScoreWidget()
         FocusLiveActivity()

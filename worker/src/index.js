@@ -332,6 +332,16 @@ function motivationInput(body) {
   return motivation;
 }
 
+// Union of two { key: number } maps, keeping the larger number for a key present in both.
+function mergeMax(a, b) {
+  const out = { ...(a && typeof a === "object" ? a : {}) };
+  for (const [key, value] of Object.entries(b && typeof b === "object" ? b : {})) {
+    const number = Number(value);
+    if (Number.isFinite(number)) out[key] = Math.max(Number(out[key]) || 0, number);
+  }
+  return out;
+}
+
 export default {
   async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") {
@@ -394,6 +404,9 @@ export default {
         const stored = await env.DAYFORGE.get(`data:${id}`);
         if (!stored) return json({ data: null, updatedAt: 0 });
         const { data, updatedAt } = JSON.parse(stored);
+        // The full day by day habit history is kept apart and only ever grows, so it is always handed back whole.
+        const history = JSON.parse((await env.DAYFORGE.get(`hist:${id}`)) || "{}");
+        data.habitLog = mergeMax(history, data.habitLog);
         return json({ data, updatedAt });
       }
 
@@ -402,7 +415,26 @@ export default {
         const body = await readJSON(request);
         if (typeof body.data !== "object" || body.data === null) throw new HttpError(400, "Missing data.");
         const updatedAt = Date.now();
-        await env.DAYFORGE.put(`data:${id}`, JSON.stringify({ data: body.data, updatedAt }));
+        const previousRaw = await env.DAYFORGE.get(`data:${id}`);
+        const previous = previousRaw ? JSON.parse(previousRaw) : null;
+        const history = JSON.parse((await env.DAYFORGE.get(`hist:${id}`)) || "{}");
+
+        // Things that only ever go up are merged, never overwritten, so a phone that lost its data cannot wipe the
+        // cloud copy: habit history per day, personal best scores and the number of rounds played.
+        const incoming = body.data;
+        const old = previous ? previous.data : {};
+        incoming.habitLog = mergeMax(mergeMax(history, old.habitLog), incoming.habitLog);
+        incoming.drillBests = mergeMax(old.drillBests, incoming.drillBests);
+        incoming.drillRounds = Math.max(Number(old.drillRounds) || 0, Number(incoming.drillRounds) || 0);
+
+        // One snapshot of the previous copy per day, kept for 30 days.
+        if (previous) {
+          const day = new Date(previous.updatedAt || updatedAt).toISOString().slice(0, 10);
+          const snapKey = `snap:${id}:${day}`;
+          if (!(await env.DAYFORGE.get(snapKey))) await env.DAYFORGE.put(snapKey, previousRaw, { expirationTtl: 30 * 24 * 60 * 60 });
+        }
+        await env.DAYFORGE.put(`hist:${id}`, JSON.stringify(incoming.habitLog));
+        await env.DAYFORGE.put(`data:${id}`, JSON.stringify({ data: incoming, updatedAt }));
         return json({ updatedAt });
       }
 

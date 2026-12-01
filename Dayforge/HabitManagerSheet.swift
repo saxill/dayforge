@@ -22,6 +22,15 @@ struct HabitManagerSheet: View {
                         .font(.system(size: 15, design: .rounded))
                         .foregroundStyle(Theme.inkSoft)
 
+                    // SwiftPieces "Activity Heatmap": a darker square means more habits finished that day.
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("YOUR STREAK")
+                            .font(.system(size: 11, weight: .heavy, design: .rounded)).tracking(0.8)
+                            .foregroundStyle(Theme.inkSoft)
+                        ActivityHeatmap(HabitDayLog.counts(), messages: StreakCard.messages, valueLabel: StreakCard.valueText)
+                            .accessibilityLabel("Habits finished per day")
+                    }
+
                     if draftHabits.isEmpty {
                         EmptyStateView(icon: "leaf", title: "No habits yet", message: "Use Add habit to create your first daily check-in.")
                     } else {
@@ -92,7 +101,7 @@ struct HabitManagerSheet: View {
                         .foregroundStyle(Theme.inkSoft)
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressScaleStyle())
 
             Toggle("Completed", isOn: completionBinding(for: habit.id))
                 .labelsHidden()

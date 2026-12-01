@@ -16,7 +16,6 @@ struct ProfileView: View {
                 header
                 accountCard
                 if app.account != nil { teamCard }
-                customizeAvatar
                 customizeTheme
                 customizeToday
                 cloudCard
@@ -192,19 +191,6 @@ struct ProfileView: View {
 
     // MARK: Customise
 
-    private var customizeAvatar: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            SectionHeader(title: "You")
-            TextField("Your name", text: Binding(get: { app.profile.name }, set: { app.profile.name = $0 }))
-                .textContentType(.name)
-                .font(.system(size: 16, design: .rounded))
-                .padding(.horizontal, 14).padding(.vertical, 12)
-                .background(Theme.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .accessibilityLabel("Your name")
-        }
-        .dayCard()
-    }
-
     private var customizeTheme: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "Colours", trailing: "whole app")
@@ -228,7 +214,7 @@ struct ProfileView: View {
     private var customizeToday: some View {
         VStack(alignment: .leading, spacing: 4) {
             SectionHeader(title: "Today screen", trailing: "show or hide")
-            ForEach(TodaySection.allCases) { section in
+            ForEach(TodaySection.allCases.filter { $0 != .pulseBreakdown }) { section in
                 Toggle(isOn: Binding(
                     get: { app.profile.shows(section) },
                     set: { on in

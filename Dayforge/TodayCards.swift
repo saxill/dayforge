@@ -40,7 +40,9 @@ struct PulseCard: View {
             HStack(spacing: 18) {
                 ZStack {
                     ProgressRing(progress: Double(app.pulse) / 100, lineWidth: 11, tint: Theme.onBrand)
-                    Text("\(app.pulse)")
+                    // SwiftPieces "Odometer": the score's digits roll when it changes.
+                    Odometer(value: Double(app.pulse), showsDelta: false,
+                             style: OdometerStyle(up: Theme.onBrand, down: Theme.onBrand, ink: Theme.moss, muted: Theme.onBrand.opacity(0.6)))
                         .font(Theme.number(30))
                         .foregroundStyle(Theme.onBrand)
                 }
@@ -212,6 +214,14 @@ struct ShortcutCard: View {
 // MARK: Habits
 
 struct HabitsCard: View {
+    /// The same corner radius as the other cards, so swiped rows do not look rounder than the rest of Today.
+    static var swipeStyle: SwipeActionRowStyle {
+        var style = SwipeActionRowStyle()
+        style.cornerRadius = 18
+        style.tileWidth = 74
+        return style
+    }
+
     @EnvironmentObject private var app: AppState
     @State private var showManager = false
 
@@ -250,9 +260,28 @@ struct HabitsCard: View {
 
                 VStack(spacing: 4) {
                     ForEach(app.habits) { habit in
-                        HabitRow(habit: habit, toggle: {
-                            withAnimation(.snappy) { app.toggleHabit(habit.id) }
-                        }, minus: { withAnimation(.snappy) { app.addCount(habit.id, by: -1) } })
+                        // SwiftPieces "Swipe Action Row": swipe right to tick or add one, swipe left to reset.
+                        SwipeActionRow(
+                            id: habit.id,
+                            leading: [.init(habit.isCounter ? "+1" : (habit.isDone ? "Undo" : "Done"),
+                                            systemImage: habit.isCounter ? "plus" : "checkmark", tint: Theme.moss) {
+                                withAnimation(.snappy) { app.toggleHabit(habit.id) }
+                            }],
+                            trailing: [.init("Reset", systemImage: "arrow.counterclockwise", tint: Theme.clay) {
+                                withAnimation(.snappy) {
+                                    if habit.isCounter { app.addCount(habit.id, by: -habit.count) }
+                                    else if habit.isDone { app.toggleHabit(habit.id) }
+                                }
+                            }],
+                            background: Theme.card,
+                            style: Self.swipeStyle
+                        ) {
+                            HabitRow(habit: habit, toggle: {
+                                withAnimation(.snappy) { app.toggleHabit(habit.id) }
+                            }, minus: { withAnimation(.snappy) { app.addCount(habit.id, by: -1) } })
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                        }
                     }
                 }
             }
@@ -276,8 +305,8 @@ struct HabitRow: View {
     var minus: (() -> Void)? = nil
 
     var body: some View {
-        Button(action: toggle) {
-            HStack(spacing: 14) {
+        // A tap gesture, not a Button: a Button inside a Swipe Action Row swallows the sideways drag.
+        HStack(spacing: 14) {
                 IconBadge(systemName: habit.icon, accent: habit.accent, size: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(habit.title)
@@ -315,9 +344,9 @@ struct HabitRow: View {
             }
             .padding(.vertical, 6)
             .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        .onTapGesture(perform: toggle)
         .accessibilityElement(children: .ignore)
+        .accessibilityAction(.default, toggle)
         .accessibilityLabel("\(habit.title), \(habit.detail)")
         .accessibilityValue(habit.isDone ? "Done" : "Not done")
         .accessibilityHint("Double tap to mark \(habit.isDone ? "not done" : "done")")
@@ -430,6 +459,20 @@ struct SpendingCard: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Budget used")
                 .accessibilityValue("\(Int(app.budgetProgress * 100)) percent")
+
+            if app.monthlyByCategory.count >= 1 {
+                // SwiftPieces "Ring Breakdown": tap a slice to see that category's share.
+                RingBreakdown(
+                    slices: app.monthlyByCategory.map { RingBreakdown.Slice(label: $0.category.title, value: $0.total, color: $0.category.accent.color) },
+                    thickness: 26,
+                    tint: Theme.ink,
+                    format: .currency(code: app.currencyCode),
+                    showsLegend: true,
+                    style: Theme.ringStyle
+                )
+                .frame(height: 260)
+                .accessibilityLabel("Spending by category this month")
+            }
 
             if app.recentExpenses.isEmpty {
                 EmptyStateView(icon: "tray", title: "Nothing logged yet", message: "Add your first expense to start the month's total.")

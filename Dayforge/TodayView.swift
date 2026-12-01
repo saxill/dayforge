@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct TodayView: View {
+    /// Stops the page scrolling while a habit row is being swiped sideways.
+    @ObservedObject private var swipeLock = SwipeScrollLock.shared
     @EnvironmentObject private var app: AppState
     var goToFocus: () -> Void
     var goToProfile: () -> Void = {}
@@ -20,6 +22,7 @@ struct TodayView: View {
                         .padding(.top, 8)
 
                     PulseCard(onFocus: goToFocus)
+                    if app.profile.shows(.streak) { StreakCard() }
                      PartnerStatusCard { showPairing = true }
 
                     ShortcutGrid(
@@ -48,6 +51,7 @@ struct TodayView: View {
                 UINotificationFeedbackGenerator().notificationOccurred(app.newsState == .failed ? .error : .success)
             }
             .scrollIndicators(.hidden)
+            .scrollDisabled(swipeLock.active)
         }
         .background(Theme.background.ignoresSafeArea())
         .onChange(of: app.requestAddExpense) { _, wanted in

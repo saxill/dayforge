@@ -2,7 +2,7 @@ import Foundation
 
 /// The cards on Today that can be switched off.
 enum TodaySection: String, CaseIterable, Codable, Identifiable {
-    case habits, alarm, spending, brain, news
+    case habits, alarm, spending, brain, news, pulseBreakdown, streak
 
     var id: String { rawValue }
 
@@ -13,6 +13,8 @@ enum TodaySection: String, CaseIterable, Codable, Identifiable {
         case .spending: return "Spending"
         case .brain: return "Brain training"
         case .news: return "AI news"
+        case .pulseBreakdown: return "Pulse breakdown"
+        case .streak: return "Habit streak"
         }
     }
 
@@ -23,6 +25,8 @@ enum TodaySection: String, CaseIterable, Codable, Identifiable {
         case .spending: return "creditcard.fill"
         case .brain: return "brain.head.profile"
         case .news: return "newspaper.fill"
+        case .pulseBreakdown: return "chart.pie.fill"
+        case .streak: return "square.grid.3x3.fill"
         }
     }
 }

@@ -107,6 +107,8 @@ struct DiscoverView: View {
                         selectedArticle = article
                     } label: {
                         ArticleRow(article: article)
+                            // SwiftPieces "Skeleton Loader": the sample rows turn into bones while the first live fetch runs.
+                            .skeleton(isLoading: app.newsState == .loading && app.articles.first?.isLive != true)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(article.title). \(article.tag). \(article.minutes) minute read.")

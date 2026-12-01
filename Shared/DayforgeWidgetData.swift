@@ -127,18 +127,40 @@ struct AIBriefWidgetSnapshot: Codable, Equatable {
                                              icon: "sparkles")
 }
 
-private enum DayforgeWidgetStorage {
-    static let defaults = UserDefaults(suiteName: "group.com.omnirush.dayforge") ?? .standard
+/// Widget data lives in small files inside the App Group container, not in UserDefaults. UserDefaults caches
+/// per process, so a count written by one widget tap could be read back stale by another widget's refresh.
+/// A file is read fresh every time, which is what keeps the Habits and Water widgets showing the same number.
+enum DayforgeWidgetStorage {
+    static let groupID = "group.com.omnirush.dayforge"
+    static let defaults = UserDefaults(suiteName: groupID) ?? .standard
+
+    private static func url(for key: String) -> URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID)?.appendingPathComponent("\(key).json")
+    }
+
+    static func readData(key: String) -> Data? {
+        if let url = url(for: key), let data = try? Data(contentsOf: url) { return data }
+        return defaults.data(forKey: key) // data written by an older version
+    }
+
+    static func writeData(_ data: Data, key: String) {
+        if let url = url(for: key) { try? data.write(to: url, options: .atomic) } else { defaults.set(data, forKey: key) }
+    }
+
+    static func removeData(key: String) {
+        if let url = url(for: key) { try? FileManager.default.removeItem(at: url) }
+        defaults.removeObject(forKey: key)
+    }
 
     static func read<Value: Decodable>(_ type: Value.Type, key: String, fallback: Value) -> Value {
-        guard let data = defaults.data(forKey: key),
+        guard let data = readData(key: key),
               let value = try? JSONDecoder().decode(type, from: data) else { return fallback }
         return value
     }
 
     static func write<Value: Encodable>(_ value: Value, key: String) {
         guard let data = try? JSONEncoder().encode(value) else { return }
-        defaults.set(data, forKey: key)
+        writeData(data, key: key)
     }
 }
 
@@ -153,8 +175,8 @@ enum HabitsWidgetStore {
     /// The counter habit you changed most recently. The Water widget shows this one, so it always follows the
     /// habit you are actually counting, even when you have more than one counter.
     static var lastCounterID: String? {
-        get { UserDefaults(suiteName: "group.com.omnirush.dayforge")?.string(forKey: "lastCounterHabitID") }
-        set { UserDefaults(suiteName: "group.com.omnirush.dayforge")?.set(newValue, forKey: "lastCounterHabitID") }
+        get { DayforgeWidgetStorage.read(String?.self, key: "lastCounterHabitID", fallback: nil) }
+        set { DayforgeWidgetStorage.write(newValue, key: "lastCounterHabitID") }
     }
 
     static var snapshot: HabitsWidgetSnapshot {
