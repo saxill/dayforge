@@ -258,7 +258,7 @@ struct HabitsCard: View {
                     .accessibilityLabel("Habit progress")
                     .accessibilityValue("\(Int(app.habitProgress * 100)) percent")
 
-                VStack(spacing: 4) {
+                VStack(spacing: 12) {
                     ForEach(app.habits) { habit in
                         // SwiftPieces "Swipe Action Row": swipe right to tick or add one, swipe left to reset.
                         SwipeActionRow(
