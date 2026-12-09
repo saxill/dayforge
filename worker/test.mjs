@@ -1,5 +1,11 @@
 import worker from "./src/index.js";
 
+// A controllable clock: the abuse limits look at time, and the tests should not have to wait.
+const realNow = Date.now.bind(Date);
+let skew = 0;
+Date.now = () => realNow() + skew;
+const later = (ms) => { skew += ms; };
+
 const store = new Map();
 const env = { DAYFORGE: {
   get: async (k) => store.get(k) ?? null,
@@ -159,15 +165,19 @@ globalThis.fetch = async (input, init) => {
 [s, r] = await call("POST", "/brief", { content: "Fallback article" }, token2); eq("brief falls back to the next model", s, 200);
 eq("fallback brief summary returned", r.brief.summary, "Backup model brief.");
 eq("fallback tried the second model", nimModelsTried[1], "nv-mistralai/mistral-nemo-12b-instruct");
-for (const key of [...store.keys()]) if (key.startsWith("brief:rate:")) store.delete(key);
+// Every model call takes the client's turn, even a failed one, so each phase starts ten seconds later.
+const nextBrief = () => { later(11_000); for (const key of [...store.keys()]) if (key.startsWith("brief:rate:")) store.delete(key); };
+nextBrief();
 
 globalThis.fetch = async () => new Response("upstream unavailable", { status: 503 });
 [s, r] = await call("POST", "/brief", { content: "Outage article" }, token2); eq("NIM outage is surfaced", s, 503);
 eq("NIM outage has clear error", r.error, "The AI brief service is busy. Please try again in a minute.");
 globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: "not JSON" } }] }), { status: 200 });
+nextBrief();
 [s, r] = await call("POST", "/brief", { content: "Unusable article" }, token2); eq("unusable NIM output is surfaced", s, 502);
 eq("unusable output has clear error", r.error, "The AI brief service returned unusable output.");
 delete env.NVIDIA_NIM_API_KEY;
+nextBrief();
 [s, r] = await call("POST", "/brief", { content: "Keyless article" }, token2); eq("missing NIM key is surfaced", s, 503);
 eq("missing NIM key has clear error", r.error, "The AI brief service is not configured.");
 env.NVIDIA_NIM_API_KEY = "test-only-nim-key";
@@ -180,14 +190,115 @@ env.AI = { run: async (model) => {
   if (aiModelsTried.length === 1) throw new Error("capacity");
   return { response: "{\"summary\":\"Edge brief.\",\"keyPoints\":[\"One.\"]}" };
 } };
-for (const key of [...store.keys()]) if (key.startsWith("brief:rate:")) store.delete(key);
+nextBrief();
 [s, r] = await call("POST", "/brief", { content: "Edge article" }, token2); eq("Workers AI brief", s, 200);
 eq("Workers AI brief summary", r.brief.summary, "Edge brief.");
 eq("Workers AI is tried first", aiModelsTried[0], "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
 eq("Workers AI falls back to its next model", aiModelsTried.length, 2);
 eq("NIM is not called when Workers AI answers", nimFetchCalls, 0);
 delete env.AI;
+
+// ---- abuse limits
+const slowNim = async () => {
+  nimFetchCalls += 1;
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  return new Response(JSON.stringify({ choices: [{ message: { content: "{\"summary\":\"Ok.\",\"keyPoints\":[]}" } }] }), { status: 200 });
+};
+const briefAs = (content, tok, title) => call("POST", "/brief", { content, ...(title ? { title } : {}) }, tok);
+globalThis.fetch = slowNim;
+nimFetchCalls = 0;
+nextBrief();
+const burst = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => briefAs(`Parallel article ${n}`, token2)));
+eq("parallel briefs: one model call", nimFetchCalls, 1);
+eq("parallel briefs: one succeeds", burst.filter(([status]) => status === 200).length, 1);
+eq("parallel briefs: the rest are limited", burst.filter(([status]) => status === 429).length, 5);
+
+globalThis.fetch = async () => { nimFetchCalls += 1; return new Response("down", { status: 503 }); };
+nimFetchCalls = 0;
+nextBrief();
+[s] = await briefAs("Failing article one", token2); eq("failing brief is a 503", s, 503);
+const callsAfterFailure = nimFetchCalls;
+[s] = await briefAs("Failing article two", token2); eq("a failed brief still uses the client's turn", s, 429);
+eq("the limited retry makes no model call", nimFetchCalls, callsAfterFailure);
+
+globalThis.fetch = slowNim;
+nimFetchCalls = 0;
+nextBrief();
+await briefAs("CC dddddd", token2, "AA\nBB");
+nextBrief();
+await briefAs("BB\nCC dddddd", token2, "AA");
+eq("title and content cannot share a cache entry", nimFetchCalls, 2);
+
+const anonymous = [];
+for (let n = 0; n < 22; n++) {
+  nextBrief();
+  const res = await worker.fetch(new Request("https://x.test/brief", {
+    method: "POST", body: JSON.stringify({ content: `Anonymous article ${n}` }), headers: { "cf-connecting-ip": "203.0.113.9" },
+  }), env);
+  anonymous.push(res.status);
+}
+eq("signed-out readers get 20 briefs an hour", anonymous.filter((status) => status === 200).length, 20);
+eq("the 21st signed-out brief is refused", anonymous[20], 429);
 globalThis.fetch = originalFetch;
+
+[s] = await call("POST", "/auth/login", { email: "x@b.co", password: "p".repeat(70_000) }); eq("oversized small-route body is refused", s, 413);
+const endless = new ReadableStream({ pull(controller) { controller.enqueue(new TextEncoder().encode("x".repeat(40_000))); } });
+const endlessRes = await worker.fetch(new Request("https://x.test/auth/login", { method: "POST", body: endless, duplex: "half" }), env);
+eq("a body with no length is cut off while reading", endlessRes.status, 413);
+
+const loginTries = [];
+for (let n = 0; n < 10; n++) loginTries.push((await call("POST", "/auth/login", { email: "lock@b.co", password: "wrongwrong" }))[0]);
+eq("eight sign-in tries are answered", loginTries.slice(0, 8).every((status) => status === 401), true);
+eq("the ninth sign-in try is throttled", loginTries[8], 429);
+[s] = await call("POST", "/auth/login", { email: "a@b.co", password: "longenough1" }); eq("other accounts can still sign in", s, 200);
+
+[s, r] = await call("POST", "/auth/register", { email: "c@b.co", password: "longenough3", name: "Cam" }); const token3 = r.token;
+const guesses = [];
+for (let n = 0; n < 12; n++) guesses.push((await call("POST", "/pair/join", { code: "ACDEFG" }, token3))[0]);
+eq("ten wrong invite codes are answered", guesses.slice(0, 10).every((status) => status === 404), true);
+eq("the eleventh invite guess is throttled", guesses[10], 429);
+
+// ---- sessions
+[s, r] = await call("GET", "/pair", null, token); const samId = r.summary.userId;
+ok("no stored key contains a raw session token", ![...store.keys()].some((key) => key.includes(token)));
+ok("sessions live under hashed keys", [...store.keys()].some((key) => key.startsWith("sess:h:")));
+[s] = await call("GET", "/data", null, "short"); eq("malformed token is rejected", s, 401);
+store.set("sess:legacylegacylegacylegacy1234", samId);
+[s] = await call("GET", "/data", null, "legacylegacylegacylegacy1234"); eq("sessions from before hashing still work", s, 200);
+
+// ---- joining and nudging at the same moment
+[s, r] = await call("POST", "/auth/register", { email: "o@b.co", password: "longenough1", name: "Owen" }); const tokenO = r.token;
+[s, r] = await call("POST", "/auth/register", { email: "x@b.co", password: "longenough1", name: "Xia" }); const tokenX = r.token;
+[s, r] = await call("POST", "/auth/register", { email: "y@b.co", password: "longenough1", name: "Yan" }); const tokenY = r.token;
+[s, r] = await call("POST", "/pair/invite", {}, tokenO); const raceCode = r.pair.code;
+const raced = await Promise.all([call("POST", "/pair/join", { code: raceCode }, tokenX), call("POST", "/pair/join", { code: raceCode }, tokenY)]);
+eq("two joins at once: one wins", raced.filter(([status]) => status === 200).length, 1);
+eq("two joins at once: the other is told the pair is full", raced.filter(([status]) => status === 409).length, 1);
+const winner = raced[0][0] === 200 ? tokenX : tokenY;
+const loser = winner === tokenX ? tokenY : tokenX;
+[s, r] = await call("GET", "/pair", null, winner); eq("the winner is connected", r.pair.status, "connected");
+[s, r] = await call("GET", "/pair", null, loser); eq("the loser is not paired", r.pair, null);
+const nudges = await Promise.all([1, 2, 3, 4, 5].map(() => call("POST", "/pair/nudge", { message: "go" }, tokenO)));
+eq("parallel nudges: one goes through", nudges.filter(([status]) => status === 200).length, 1);
+eq("parallel nudges: the rest wait a minute", nudges.filter(([status]) => status === 429).length, 4);
+
+// ---- deleting an account
+[s, r] = await call("POST", "/auth/register", { email: "fresh@b.co", password: "longenough1", name: "Fay" });
+[s] = await call("DELETE", "/account", { email: "fresh@b.co" }, r.token); eq("a session that just signed in can delete", s, 200);
+[s, r] = await call("GET", "/pair", null, tokenO); const ownerId = r.summary.userId;
+[s, r] = await call("POST", "/auth/login", { email: "o@b.co", password: "longenough1" }); const tokenO2 = r.token;
+await call("PUT", "/data", { data: { note: 1 } }, tokenO);
+later(11 * 60_000);
+[s] = await call("DELETE", "/account", { email: "o@b.co" }, tokenO); eq("an older session needs the password to delete", s, 403);
+[s] = await call("DELETE", "/account", { email: "o@b.co", password: "not-the-password" }, tokenO); eq("a wrong password cannot delete", s, 403);
+ok("nothing was deleted by the refused tries", store.has(`data:${ownerId}`));
+[s] = await call("DELETE", "/account", { email: "o@b.co", password: "longenough1" }, tokenO); eq("the password deletes the account", s, 200);
+[s] = await call("GET", "/data", null, tokenO2); eq("the account's other session is dead too", s, 401);
+[s] = await call("PUT", "/data", { data: { x: 1 } }, tokenO2); eq("a deleted account cannot write data", s, 401);
+[s] = await call("POST", "/pair/nudge", { message: "ghost" }, tokenO2); eq("a deleted account cannot nudge", s, 401);
+[s] = await call("POST", "/auth/login", { email: "o@b.co", password: "longenough1" }); eq("a deleted account cannot sign in", s, 401);
+[s, r] = await call("GET", "/pair", null, winner); eq("the partner is unpaired when the owner deletes", r.pair, null); eq("no partner summary is left behind", r.summaries.length, 0);
+ok("no records of the deleted account remain", ![...store.keys()].some((key) => key.includes(ownerId) && !key.startsWith("deleted:") && !key.startsWith("rl:")));
 
 [s] = await call("POST", "/auth/logout", null, token); eq("logout", s, 200);
 [s] = await call("GET", "/data", null, token); eq("token dead after logout", s, 401);

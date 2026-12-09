@@ -11,7 +11,7 @@
 //   POST /pair/nudge     {message}               -> {ok}
 //   POST /pair/leave                             -> {ok}
 //   POST /brief          {content, optional title} -> {brief}
-//   DELETE /account                              -> {ok}
+//   DELETE /account     {email, password}        -> {ok}   (password optional right after signing in)
 // Every route except register/login needs "Authorization: Bearer <token>", except the
 // public-news /brief route, which is IP-rate-limited when no account token is supplied.
 
@@ -51,6 +51,27 @@ const DEFAULT_NIM_MODELS = [
   "google/gemma-3-12b-it",
 ];
 const ITERATIONS = 100000;
+// Only /data may be large; every other route takes small bodies.
+const SMALL_BODY = 64 * 1024;
+const BRIEF_BODY = 128 * 1024;
+// Abuse limits. Workers KV has no atomic counters, so these are best effort: they stop parallel bursts
+// on one isolate and slow everything else, not a determined botnet. For a hard guarantee also put a
+// Cloudflare rate-limiting rule in front of this Worker. Network limits stay loose because many phone
+// users share one carrier IP.
+const REGISTER_PER_IP_HOUR = 20;
+const LOGIN_WINDOW = 15 * 60;
+// There is deliberately no per-email cap across all networks: it would let a stranger lock someone out.
+const LOGIN_PER_PAIR = 8; // one email from one network
+const LOGIN_PER_IP = 200;
+const JOIN_WINDOW = 15 * 60;
+const JOIN_PER_USER = 10;
+const JOIN_PER_IP = 100;
+const JOIN_MISSES_PER_HOUR = 600; // wrong codes across the whole service, for spread-out guessing
+const BRIEF_HOURLY_ANON = 20;
+const BRIEF_HOURLY_USER = 60;
+const BRIEF_DAILY_ANON_TOTAL = 1000; // all signed-out readers together, to cap the AI bill
+const DELETE_FRESH_MS = 10 * 60 * 1000; // deleting needs the password or a sign-in this recent
+const TOKEN_FORMAT = /^[A-Za-z0-9]{20,128}$/;
 
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -77,11 +98,80 @@ function sameText(a, b) {
 const normalise = (email) => String(email || "").trim().toLowerCase();
 const validEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
 
-async function readJSON(request) {
-  const text = await request.text();
-  if (text.length > MAX_BODY) throw new HttpError(413, "That is too large to store.");
+const sha256hex = async (text) =>
+  [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))]
+    .map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
+const clientIp = (request) => request.headers.get("cf-connecting-ip") || "unknown";
+
+// Fixed-window counters. The in-isolate part runs with no await between check and count, so parallel
+// requests on one isolate cannot slip past it; the KV part is shared but eventually consistent.
+const WINDOWS = new Map();
+
+function memWindow(key, windowSec) {
+  const now = Date.now();
+  let window = WINDOWS.get(key);
+  if (!window || now >= window.reset) {
+    if (WINDOWS.size > 5000) for (const [name, old] of WINDOWS) if (now >= old.reset) WINDOWS.delete(name);
+    window = { count: 0, reset: now + windowSec * 1000 };
+    WINDOWS.set(key, window);
+  }
+  return window;
+}
+
+/// Synchronous: takes one hit in this isolate's window, or says the window is full.
+function reserveLocal(key, limit, windowSec) {
+  const window = memWindow(key, windowSec);
+  if (window.count >= limit) return false;
+  window.count += 1;
+  return true;
+}
+
+/// True while `key` is within `limit` hits per window. count=false only looks, it does not take a hit.
+async function withinLimit(env, key, limit, windowSec, count = true) {
+  if (count ? !reserveLocal(key, limit, windowSec) : memWindow(key, windowSec).count >= limit) return false;
+  const slot = `rl:${key}:${Math.floor(Date.now() / (windowSec * 1000))}`;
+  const seen = Number(await env.DAYFORGE.get(slot)) || 0;
+  if (seen >= limit) return false;
+  if (count) {
+    try {
+      await env.DAYFORGE.put(slot, String(seen + 1), { expirationTtl: Math.max(60, windowSec * 2) });
+    } catch {
+      // KV allows one write per key per second. The in-isolate counter above already covers a burst,
+      // so a refused write must not turn into a false block for the next honest caller.
+    }
+  }
+  return true;
+}
+
+/// Reads a JSON body without ever holding more than maxBytes of it.
+async function readJSON(request, maxBytes = SMALL_BODY) {
+  const tooLarge = () => new HttpError(413, "That is too large to store.");
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) throw tooLarge();
+  const chunks = [];
+  let size = 0;
+  if (request.body) {
+    const reader = request.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw tooLarge();
+      }
+      chunks.push(value);
+    }
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
   try {
-    return JSON.parse(text || "{}");
+    return JSON.parse(new TextDecoder().decode(bytes) || "{}");
   } catch {
     throw new HttpError(400, "That request was not valid JSON.");
   }
@@ -94,9 +184,27 @@ class HttpError extends Error {
   }
 }
 
+/// Every sign-in try counts, right or wrong, before the slow password hash runs.
+async function takeLoginAttempt(env, request, email) {
+  const ip = clientIp(request);
+  const allowed = (await withinLimit(env, `login:pair:${email}|${ip}`, LOGIN_PER_PAIR, LOGIN_WINDOW))
+    && (await withinLimit(env, `login:ip:${ip}`, LOGIN_PER_IP, LOGIN_WINDOW));
+  if (!allowed) throw new HttpError(429, "Too many sign-in tries. Wait a few minutes and try again.");
+}
+
+/// Hashes even when the account does not exist, so timing does not reveal which emails are registered.
+async function passwordMatches(user, password) {
+  const salt = user && user.salt ? unb64(user.salt) : crypto.getRandomValues(new Uint8Array(16));
+  const attempt = await hash(String(password || ""), salt);
+  return Boolean(user && user.hash && sameText(attempt, user.hash));
+}
+
+// Sessions are stored under the hash of the token, so reading KV never yields a usable token.
+const sessionKey = async (token) => `sess:h:${await sha256hex(token)}`;
+
 async function startSession(env, user) {
   const token = b64(crypto.getRandomValues(new Uint8Array(32))).replace(/[+/=]/g, "");
-  await env.DAYFORGE.put(`sess:${token}`, user.id, { expirationTtl: SESSION_TTL });
+  await env.DAYFORGE.put(await sessionKey(token), JSON.stringify({ id: user.id, at: Date.now() }), { expirationTtl: SESSION_TTL });
   return { token, user: { email: user.email, name: user.name } };
 }
 
@@ -104,9 +212,20 @@ async function authed(request, env) {
   const header = request.headers.get("authorization") || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
   if (!token) throw new HttpError(401, "Please sign in.");
-  const id = await env.DAYFORGE.get(`sess:${token}`);
-  if (!id) throw new HttpError(401, "Your session expired. Please sign in again.");
-  return { id, token };
+  const expired = () => new HttpError(401, "Your session expired. Please sign in again.");
+  if (!TOKEN_FORMAT.test(token)) throw expired();
+  let session = parseStored(await env.DAYFORGE.get(await sessionKey(token)));
+  if (session && typeof session.id === "string") {
+    session = { id: session.id, at: Number(session.at) || 0 };
+  } else {
+    // Sessions issued before tokens were hashed live under the raw token until they expire.
+    const legacy = await env.DAYFORGE.get(`sess:${token}`);
+    session = legacy ? { id: legacy, at: 0 } : null;
+  }
+  if (!session) throw expired();
+  // Deleting an account revokes every session it ever had, on every device.
+  if (await env.DAYFORGE.get(`deleted:${session.id}`)) throw expired();
+  return { id: session.id, token, at: session.at };
 }
 
 function parseStored(value) {
@@ -131,7 +250,12 @@ async function userProfile(env, id) {
       for (const key of page.keys || []) {
         if (key.name.startsWith("user:profile:")) continue;
         const user = parseStored(await env.DAYFORGE.get(key.name));
-        if (user && user.id === id) return { id, name: String(user.name || "").slice(0, 40) };
+        if (user && user.id === id) {
+          const name = String(user.name || "").slice(0, 40);
+          // Index it now so this full scan runs once per old account, not on every request.
+          await env.DAYFORGE.put(`user:profile:${id}`, JSON.stringify({ id, name }));
+          return { id, name };
+        }
       }
       if (page.list_complete) break;
       cursor = page.cursor;
@@ -295,6 +419,7 @@ async function cleanupPair(env, pair) {
   const keys = new Set([
     `pair:${pair.id}`,
     `pair:nudge:${pair.id}`,
+    `pair:claim:${pair.id}`,
   ]);
   if (pair.code) keys.add(`pair:invite:${pair.code}`);
 
@@ -385,16 +510,23 @@ function briefInput(body) {
   return { content, title };
 }
 
-async function enforceBriefRateLimit(env, userId) {
-  const key = `brief:rate:${userId}`;
+/// Takes the client's turn BEFORE the model is called, so parallel requests and failing upstreams
+/// are limited too. A model call is the expensive thing, whether or not it succeeds.
+async function reserveBrief(env, clientKey) {
+  const gap = () => new HttpError(429, "One brief at a time. Try again in a few seconds.");
+  // Synchronous, before any await: a burst of parallel requests cannot all get past this.
+  if (!reserveLocal(`brief:gap:${clientKey}`, 1, BRIEF_INTERVAL_MS / 1000)) throw gap();
+  const key = `brief:rate:${clientKey}`;
   const previous = Number(await env.DAYFORGE.get(key));
-  if (Number.isFinite(previous) && Date.now() - previous < BRIEF_INTERVAL_MS) {
-    throw new HttpError(429, "One brief at a time. Try again in a few seconds.");
-  }
-}
+  if (Number.isFinite(previous) && Date.now() - previous < BRIEF_INTERVAL_MS) throw gap();
 
-async function markBriefRateLimit(env, userId) {
-  await env.DAYFORGE.put(`brief:rate:${userId}`, String(Date.now()), { expirationTtl: BRIEF_RATE_TTL });
+  const signedIn = clientKey.startsWith("user:");
+  const tooMany = new HttpError(429, "That is a lot of briefs. Try again in a while.");
+  if (!(await withinLimit(env, `brief:hour:${clientKey}`, signedIn ? BRIEF_HOURLY_USER : BRIEF_HOURLY_ANON, 3600))) throw tooMany;
+  if (!signedIn && !(await withinLimit(env, "brief:anon:day", BRIEF_DAILY_ANON_TOTAL, 86400))) {
+    throw new HttpError(429, "Briefs are paused for signed-out readers today. Sign in or try again tomorrow.");
+  }
+  await env.DAYFORGE.put(key, String(Date.now()), { expirationTtl: BRIEF_RATE_TTL });
 }
 
 async function briefClientKey(request, env) {
@@ -403,9 +535,7 @@ async function briefClientKey(request, env) {
     return `user:${id}`;
   }
 
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const address = request.headers.get("cf-connecting-ip") || forwarded || "unknown";
-  return `ip:${address}`;
+  return `ip:${clientIp(request)}`;
 }
 
 function nimEndpoint(env) {
@@ -441,8 +571,8 @@ function nimModels(env) {
 }
 
 async function briefCacheKey(article) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${article.title}\n${article.content}`));
-  return `brief:cache:${[...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+  // JSON keeps the title and the content apart: "a\nb" + "c" must not share a key with "a" + "b\nc".
+  return `brief:cache:${await sha256hex(JSON.stringify([article.title, article.content]))}`;
 }
 
 function jsonCandidates(text) {
@@ -631,6 +761,10 @@ export default {
       if (url.pathname === "/" && request.method === "GET") return json({ ok: true, service: "dayforge-sync" });
 
       if (url.pathname === "/auth/register" && request.method === "POST") {
+        // Counted before any work: each sign-up costs a password hash and stores up to 5 MB.
+        if (!(await withinLimit(env, `register:ip:${clientIp(request)}`, REGISTER_PER_IP_HOUR, 3600))) {
+          throw new HttpError(429, "Too many accounts from this network. Try again later.");
+        }
         const body = await readJSON(request);
         const email = normalise(body.email);
         const password = String(body.password || "");
@@ -654,18 +788,16 @@ export default {
       if (url.pathname === "/auth/login" && request.method === "POST") {
         const body = await readJSON(request);
         const email = normalise(body.email);
-        const stored = await env.DAYFORGE.get(`user:${email}`);
-        const user = stored ? JSON.parse(stored) : null;
-        // Same work for unknown emails so response time does not reveal which accounts exist.
-        const salt = user ? unb64(user.salt) : crypto.getRandomValues(new Uint8Array(16));
-        const attempt = await hash(String(body.password || ""), salt);
-        if (!user || !sameText(attempt, user.hash)) throw new HttpError(401, "Email or password is wrong.");
+        await takeLoginAttempt(env, request, email);
+        const user = parseStored(await env.DAYFORGE.get(`user:${email}`));
+        if (!(await passwordMatches(user, body.password))) throw new HttpError(401, "Email or password is wrong.");
         return json(await startSession(env, user));
       }
 
       if (url.pathname === "/auth/logout" && request.method === "POST") {
         const { token } = await authed(request, env);
-        await env.DAYFORGE.delete(`sess:${token}`);
+        await env.DAYFORGE.delete(await sessionKey(token));
+        await env.DAYFORGE.delete(`sess:${token}`); // sessions from before tokens were hashed
         return json({ ok: true });
       }
 
@@ -679,7 +811,7 @@ export default {
 
       if (url.pathname === "/data" && request.method === "PUT") {
         const { id } = await authed(request, env);
-        const body = await readJSON(request);
+        const body = await readJSON(request, MAX_BODY);
         if (typeof body.data !== "object" || body.data === null) throw new HttpError(400, "Missing data.");
         const updatedAt = Date.now();
         await env.DAYFORGE.put(`data:${id}`, JSON.stringify({ data: body.data, updatedAt }));
@@ -720,12 +852,20 @@ export default {
 
       if (url.pathname === "/pair/join" && request.method === "POST") {
         const { id } = await authed(request, env);
+        // Invite codes are short, so guessing is throttled per account, per network and service-wide.
+        const slow = new HttpError(429, "Too many tries. Wait a few minutes and try again.");
+        if (!(await withinLimit(env, `join:user:${id}`, JOIN_PER_USER, JOIN_WINDOW))) throw slow;
+        if (!(await withinLimit(env, `join:ip:${clientIp(request)}`, JOIN_PER_IP, JOIN_WINDOW))) throw slow;
+        if (!(await withinLimit(env, "join:miss", JOIN_MISSES_PER_HOUR, 3600, false))) throw slow;
         const body = await readJSON(request);
         const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
         if (!validCode(code)) throw new HttpError(400, "Enter a valid invite code.");
 
         const pairId = await env.DAYFORGE.get(`pair:invite:${code}`);
-        if (!pairId) throw new HttpError(404, "That invite code is invalid or expired.");
+        if (!pairId) {
+          await withinLimit(env, "join:miss", JOIN_MISSES_PER_HOUR, 3600);
+          throw new HttpError(404, "That invite code is invalid or expired.");
+        }
         const pair = await getPair(env, pairId);
         if (!pair) throw new HttpError(404, "That invite code is invalid or expired.");
         if (pair.status === "connected") throw new HttpError(409, "That pair is already full.");
@@ -740,6 +880,13 @@ export default {
           throw new HttpError(410, "That invite is no longer available.");
         }
         if (await activePairForUser(env, id)) throw new HttpError(409, "You are already in a pair.");
+
+        // KV has no compare-and-set, so claim the invite and read the claim back: when two people join
+        // at once, the later write wins and the other sees it and backs off. This narrows the race
+        // sharply but only a Durable Object would close it completely.
+        const claimKey = `pair:claim:${pair.id}`;
+        await env.DAYFORGE.put(claimKey, id, { expirationTtl: 60 });
+        if (await env.DAYFORGE.get(claimKey) !== id) throw new HttpError(409, "That pair is already full.");
 
         const profile = await userProfile(env, id);
         const connected = {
@@ -794,6 +941,10 @@ export default {
         if (!message) throw new HttpError(400, "A nudge message is required.");
         if (message.length > 120) throw new HttpError(400, "Nudge messages must be 120 characters or fewer.");
 
+        // Takes the turn synchronously so five parallel requests cannot all read "no nudge yet" below.
+        if (!reserveLocal(`nudge:${pair.id}:${id}`, 1, NUDGE_INTERVAL_MS / 1000)) {
+          throw new HttpError(429, "You can send one nudge per minute.");
+        }
         const existing = parseStored(await env.DAYFORGE.get(`pair:nudge:${pair.id}`));
         const lastSentAt = existing && existing.sentAtBy ? existing.sentAtBy[id] : null;
         if (typeof lastSentAt === "number" && Date.now() - lastSentAt < NUDGE_INTERVAL_MS) {
@@ -825,27 +976,41 @@ export default {
 
       if (url.pathname === "/brief" && request.method === "POST") {
         const clientKey = await briefClientKey(request, env);
-        const article = briefInput(await readJSON(request));
+        const article = briefInput(await readJSON(request, BRIEF_BODY));
         // The same story opened again (or by someone else) is served from cache, free of the rate limit.
         const cacheKey = await briefCacheKey(article);
         const cached = await env.DAYFORGE.get(cacheKey);
         if (cached) return json({ brief: JSON.parse(cached) });
-        await enforceBriefRateLimit(env, clientKey);
+        await reserveBrief(env, clientKey);
         const brief = await requestBrief(env, article);
-        await markBriefRateLimit(env, clientKey);
         await env.DAYFORGE.put(cacheKey, JSON.stringify(brief), { expirationTtl: BRIEF_CACHE_TTL });
         return json({ brief });
       }
 
       if (url.pathname === "/account" && request.method === "DELETE") {
-        const { id, token } = await authed(request, env);
+        const { id, token, at } = await authed(request, env);
         const body = await readJSON(request);
         const email = normalise(body.email);
-        const stored = await env.DAYFORGE.get(`user:${email}`);
-        if (!stored || JSON.parse(stored).id !== id) throw new HttpError(403, "That is not your account.");
+        const user = parseStored(await env.DAYFORGE.get(`user:${email}`));
+        if (!user || user.id !== id) throw new HttpError(403, "That is not your account.");
+        // A bearer token alone must not be able to wipe an account: confirm the password, unless
+        // this session signed in only moments ago.
+        if (typeof body.password === "string" && body.password) {
+          await takeLoginAttempt(env, request, email);
+          if (!(await passwordMatches(user, body.password))) throw new HttpError(403, "That password is wrong.");
+        } else if (!at || Date.now() - at > DELETE_FRESH_MS) {
+          throw new HttpError(403, "Enter your password to delete your account.");
+        }
+        // Revoke first: every session this account ever had stops working on every device, at once.
+        await env.DAYFORGE.put(`deleted:${id}`, "1", { expirationTtl: SESSION_TTL + 60 * 60 * 24 });
+        // Leave the pair too, so the partner is not left looking at a deleted person's stats.
+        const pair = await activePairForUser(env, id);
+        if (pair) await cleanupPair(env, pair);
+        await env.DAYFORGE.delete(`pair:user:${id}`);
         await env.DAYFORGE.delete(`user:${email}`);
         await env.DAYFORGE.delete(`user:profile:${id}`);
         await env.DAYFORGE.delete(`data:${id}`);
+        await env.DAYFORGE.delete(await sessionKey(token));
         await env.DAYFORGE.delete(`sess:${token}`);
         return json({ ok: true });
       }
