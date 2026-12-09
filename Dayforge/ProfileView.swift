@@ -10,6 +10,7 @@ struct ProfileView: View {
     @State private var showPairing = false
     @State private var confirmDelete = false
     @State private var deleteError: String?
+    @State private var deletePassword = ""
     @State private var testReminderSent = false
 
     var body: some View {
@@ -51,14 +52,17 @@ struct ProfileView: View {
             }
         }
         .alert("Delete your account?", isPresented: $confirmDelete) {
+            SecureField("Password", text: $deletePassword)
             Button("Delete", role: .destructive) {
+                let password = deletePassword
+                deletePassword = ""
                 Task {
-                    do { try await app.deleteAccount() } catch { deleteError = error.localizedDescription }
+                    do { try await app.deleteAccount(password: password) } catch { deleteError = error.localizedDescription }
                 }
             }
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) { deletePassword = "" }
         } message: {
-            Text("This removes your account and the synced copy of your data from the server. Data on this phone stays.")
+            Text("Enter your password to remove your account and the synced copy of your data from the server. Data on this phone stays.")
         }
         .alert("Couldn't delete", isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })) {
             Button("OK", role: .cancel) {}

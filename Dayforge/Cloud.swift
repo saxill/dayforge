@@ -130,8 +130,8 @@ enum CloudClient {
         _ = try await send("PUT", "/data", body: payload, token: token)
     }
 
-    static func deleteAccount(email: String, token: String) async throws {
-        let body = try JSONSerialization.data(withJSONObject: ["email": email])
+    static func deleteAccount(email: String, password: String, token: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["email": email, "password": password])
         _ = try await send("DELETE", "/account", body: body, token: token)
     }
 
@@ -374,9 +374,9 @@ extension AppState {
     }
 
     @MainActor
-    func deleteAccount() async throws {
+    func deleteAccount(password: String) async throws {
         guard let token = Keychain.get(), let email = account?.email else { return }
-        try await CloudClient.deleteAccount(email: email, token: token)
+        try await CloudClient.deleteAccount(email: email, password: password, token: token)
         await signOut()
     }
 
