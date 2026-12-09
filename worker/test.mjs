@@ -251,6 +251,8 @@ for (let n = 0; n < 10; n++) loginTries.push((await call("POST", "/auth/login", 
 eq("eight sign-in tries are answered", loginTries.slice(0, 8).every((status) => status === 401), true);
 eq("the ninth sign-in try is throttled", loginTries[8], 429);
 [s] = await call("POST", "/auth/login", { email: "a@b.co", password: "longenough1" }); eq("other accounts can still sign in", s, 200);
+[s] = await call("POST", "/auth/login", { email: "e".repeat(60_000) + "@b.co", password: "wrongwrong" }); eq("an overlong email is refused before any limiter", s, 400);
+ok("no stored key is longer than KV allows", [...store.keys()].every((key) => key.length <= 512));
 
 [s, r] = await call("POST", "/auth/register", { email: "c@b.co", password: "longenough3", name: "Cam" }); const token3 = r.token;
 const guesses = [];
@@ -299,6 +301,21 @@ ok("nothing was deleted by the refused tries", store.has(`data:${ownerId}`));
 [s] = await call("POST", "/auth/login", { email: "o@b.co", password: "longenough1" }); eq("a deleted account cannot sign in", s, 401);
 [s, r] = await call("GET", "/pair", null, winner); eq("the partner is unpaired when the owner deletes", r.pair, null); eq("no partner summary is left behind", r.summaries.length, 0);
 ok("no records of the deleted account remain", ![...store.keys()].some((key) => key.includes(ownerId) && !key.startsWith("deleted:") && !key.startsWith("rl:")));
+
+// A deletion that fails partway can be finished by a retry.
+[s, r] = await call("POST", "/auth/register", { email: "retry@b.co", password: "longenough1", name: "Rae" }); const tokenR = r.token;
+[s, r] = await call("GET", "/pair", null, tokenR); const retryId = r.summary.userId;
+await call("PUT", "/data", { data: { diary: 1 } }, tokenR);
+const realDelete = env.DAYFORGE.delete;
+env.DAYFORGE.delete = async (key) => { if (key.startsWith("user:profile:")) throw new Error("KV down"); return realDelete(key); };
+[s] = await call("DELETE", "/account", { email: "retry@b.co" }, tokenR); eq("a deletion that fails partway reports an error", s, 500);
+env.DAYFORGE.delete = realDelete;
+ok("the account record survives a failed deletion", store.has("user:retry@b.co"));
+[s] = await call("GET", "/data", null, tokenR); eq("a half-deleted account's session is already dead", s, 401);
+[s] = await call("DELETE", "/account", { email: "retry@b.co" }, tokenR); eq("a retry needs the password", s, 403);
+[s] = await call("DELETE", "/account", { email: "retry@b.co", password: "longenough1" }, tokenR); eq("the retried deletion completes", s, 200);
+ok("a retried deletion leaves nothing behind", ![...store.keys()].some((key) => key.includes(retryId) && !key.startsWith("deleted:") && !key.startsWith("rl:")) && !store.has("user:retry@b.co"));
+[s] = await call("POST", "/auth/login", { email: "retry@b.co", password: "longenough1" }); eq("the finished deletion cannot sign in", s, 401);
 
 [s] = await call("POST", "/auth/logout", null, token); eq("logout", s, 200);
 [s] = await call("GET", "/data", null, token); eq("token dead after logout", s, 401);

@@ -107,12 +107,17 @@ const clientIp = (request) => request.headers.get("cf-connecting-ip") || "unknow
 // Fixed-window counters. The in-isolate part runs with no await between check and count, so parallel
 // requests on one isolate cannot slip past it; the KV part is shared but eventually consistent.
 const WINDOWS = new Map();
+const MAX_WINDOWS = 5000;
 
 function memWindow(key, windowSec) {
   const now = Date.now();
   let window = WINDOWS.get(key);
   if (!window || now >= window.reset) {
-    if (WINDOWS.size > 5000) for (const [name, old] of WINDOWS) if (now >= old.reset) WINDOWS.delete(name);
+    if (WINDOWS.size >= MAX_WINDOWS) {
+      for (const [name, old] of WINDOWS) if (now >= old.reset) WINDOWS.delete(name);
+      // Still full of live windows: drop the oldest so the map can never grow without bound.
+      while (WINDOWS.size >= MAX_WINDOWS) WINDOWS.delete(WINDOWS.keys().next().value);
+    }
     window = { count: 0, reset: now + windowSec * 1000 };
     WINDOWS.set(key, window);
   }
@@ -186,9 +191,13 @@ class HttpError extends Error {
 
 /// Every sign-in try counts, right or wrong, before the slow password hash runs.
 async function takeLoginAttempt(env, request, email) {
+  // The email is attacker-controlled: bound it before it reaches a limiter, and key on its hash so a
+  // long one can neither bloat the in-memory map nor exceed KV's 512-byte key limit.
+  if (email.length > 254) throw new HttpError(400, "Enter a valid email address.");
   const ip = clientIp(request);
-  const allowed = (await withinLimit(env, `login:pair:${email}|${ip}`, LOGIN_PER_PAIR, LOGIN_WINDOW))
-    && (await withinLimit(env, `login:ip:${ip}`, LOGIN_PER_IP, LOGIN_WINDOW));
+  // The per-network check comes first, so once it trips no further per-email entries are created.
+  const allowed = (await withinLimit(env, `login:ip:${ip}`, LOGIN_PER_IP, LOGIN_WINDOW))
+    && (await withinLimit(env, `login:pair:${await sha256hex(`${email}|${ip}`)}`, LOGIN_PER_PAIR, LOGIN_WINDOW));
   if (!allowed) throw new HttpError(429, "Too many sign-in tries. Wait a few minutes and try again.");
 }
 
@@ -208,7 +217,7 @@ async function startSession(env, user) {
   return { token, user: { email: user.email, name: user.name } };
 }
 
-async function authed(request, env) {
+async function authed(request, env, { allowDeleted = false } = {}) {
   const header = request.headers.get("authorization") || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
   if (!token) throw new HttpError(401, "Please sign in.");
@@ -223,9 +232,11 @@ async function authed(request, env) {
     session = legacy ? { id: legacy, at: 0 } : null;
   }
   if (!session) throw expired();
-  // Deleting an account revokes every session it ever had, on every device.
-  if (await env.DAYFORGE.get(`deleted:${session.id}`)) throw expired();
-  return { id: session.id, token, at: session.at };
+  // Deleting an account revokes every session it ever had, on every device. Only a retried
+  // DELETE /account may still use one, to finish a deletion that failed partway.
+  const deleted = Boolean(await env.DAYFORGE.get(`deleted:${session.id}`));
+  if (deleted && !allowDeleted) throw expired();
+  return { id: session.id, token, at: session.at, deleted };
 }
 
 function parseStored(value) {
@@ -988,9 +999,11 @@ export default {
       }
 
       if (url.pathname === "/account" && request.method === "DELETE") {
-        const { id, token, at } = await authed(request, env);
+        // A retry after a deletion that failed partway still has a revoked session: let it through, with a password.
+        const { id, token, at, deleted } = await authed(request, env, { allowDeleted: true });
         const body = await readJSON(request);
         const email = normalise(body.email);
+        if (email.length > 254) throw new HttpError(400, "Enter a valid email address.");
         const user = parseStored(await env.DAYFORGE.get(`user:${email}`));
         if (!user || user.id !== id) throw new HttpError(403, "That is not your account.");
         // A bearer token alone must not be able to wipe an account: confirm the password, unless
@@ -998,7 +1011,7 @@ export default {
         if (typeof body.password === "string" && body.password) {
           await takeLoginAttempt(env, request, email);
           if (!(await passwordMatches(user, body.password))) throw new HttpError(403, "That password is wrong.");
-        } else if (!at || Date.now() - at > DELETE_FRESH_MS) {
+        } else if (deleted || !at || Date.now() - at > DELETE_FRESH_MS) {
           throw new HttpError(403, "Enter your password to delete your account.");
         }
         // Revoke first: every session this account ever had stops working on every device, at once.
@@ -1007,9 +1020,11 @@ export default {
         const pair = await activePairForUser(env, id);
         if (pair) await cleanupPair(env, pair);
         await env.DAYFORGE.delete(`pair:user:${id}`);
-        await env.DAYFORGE.delete(`user:${email}`);
-        await env.DAYFORGE.delete(`user:profile:${id}`);
         await env.DAYFORGE.delete(`data:${id}`);
+        await env.DAYFORGE.delete(`user:profile:${id}`);
+        // The account record and this session go last: if anything above failed, both are still there and
+        // the deletion can be retried. The deleted marker keeps every session dead either way.
+        await env.DAYFORGE.delete(`user:${email}`);
         await env.DAYFORGE.delete(await sessionKey(token));
         await env.DAYFORGE.delete(`sess:${token}`);
         return json({ ok: true });
