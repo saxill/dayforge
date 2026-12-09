@@ -68,14 +68,22 @@ struct Profile: Codable, Equatable {
 
     init() {}
 
-    // Written by hand so saves from before `sectionOrder` existed (and from the account) still load.
+    /// Themes that were renamed or dropped between builds, and the one that replaces each.
+    private static let renamedThemes: [String: ThemePreset] = ["mono": .graphite]
+
+    // Written by hand so saves from before `sectionOrder` existed (and from the account) still load, and so
+    // a theme or card that a different build named differently cannot make the whole save unreadable:
+    // one unknown value used to throw, and the app then started empty and lost the photo with it.
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        name = try values.decodeIfPresent(String.self, forKey: .name) ?? ""
-        theme = try values.decodeIfPresent(ThemePreset.self, forKey: .theme) ?? .moss
-        avatarData = try values.decodeIfPresent(Data.self, forKey: .avatarData)
-        hiddenSections = try values.decodeIfPresent(Set<TodaySection>.self, forKey: .hiddenSections) ?? []
-        sectionOrder = try values.decodeIfPresent([TodaySection].self, forKey: .sectionOrder) ?? TodaySection.allCases
+        name = (try? values.decodeIfPresent(String.self, forKey: .name)) ?? ""
+        let themeName = (try? values.decodeIfPresent(String.self, forKey: .theme)) ?? nil
+        theme = themeName.flatMap { ThemePreset(rawValue: $0) ?? Self.renamedThemes[$0] } ?? .moss
+        avatarData = (try? values.decodeIfPresent(Data.self, forKey: .avatarData)) ?? nil
+        let hidden = (try? values.decodeIfPresent([String].self, forKey: .hiddenSections)) ?? nil
+        hiddenSections = Set((hidden ?? []).compactMap { TodaySection(rawValue: $0) })
+        let order = (try? values.decodeIfPresent([String].self, forKey: .sectionOrder)) ?? nil
+        sectionOrder = order.map { $0.compactMap { TodaySection(rawValue: $0) } } ?? TodaySection.allCases
     }
 }
 

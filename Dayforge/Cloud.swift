@@ -251,7 +251,11 @@ extension AppState {
     /// Replaces the local data with a snapshot (from the cloud or from disk).
     func apply(_ data: CloudData) {
         applyingRemote = true
-        profile = data.profile
+        // A copy without a photo (saved by a build that could not read it, or by the Android app) must not
+        // wipe the photo that is on this phone. Removing the photo here still syncs: that clears it locally first.
+        var incoming = data.profile
+        if incoming.avatarData == nil { incoming.avatarData = profile.avatarData }
+        profile = incoming
         habits = mergedHabits(local: habits, remote: data.habits)
         let alarmChanged = alarm != data.alarm
         alarm = data.alarm
@@ -297,6 +301,14 @@ extension AppState {
         }
     }
 
+    /// A save this build cannot read is about to be written over by an empty one on the next change.
+    /// Keep the first such file next to it so nothing the user made is silently lost.
+    private func keepUnreadableState(_ raw: Data, beside url: URL) {
+        let copy = url.deletingLastPathComponent().appendingPathComponent("state.unreadable.json")
+        guard !FileManager.default.fileExists(atPath: copy.path) else { return }
+        try? raw.write(to: copy, options: .atomic)
+    }
+
     /// A fingerprint that ignores the timestamp, to tell real changes from noise.
     private func fingerprint(_ data: CloudData) -> Int {
         var copy = data
@@ -308,8 +320,12 @@ extension AppState {
 
     /// Loads the saved profile and data, restores the session and starts watching for changes.
     func startCloud() {
-        if let url = stateFile, let raw = try? Data(contentsOf: url), let saved = try? Self.decoder.decode(CloudData.self, from: raw) {
-            apply(saved)
+        if let url = stateFile, let raw = try? Data(contentsOf: url) {
+            if let saved = try? Self.decoder.decode(CloudData.self, from: raw) {
+                apply(saved)
+            } else {
+                keepUnreadableState(raw, beside: url)
+            }
         }
         Theme.preset = profile.theme
         if let email = UserDefaults.standard.string(forKey: "dayforge.accountEmail"), Keychain.get() != nil {
