@@ -51,6 +51,75 @@ enum CloudClient {
         var user: User
     }
 
+    private struct NewsResponse: Decodable {
+        struct Item: Decodable {
+            var id: String
+            var tag: String
+            var title: String
+            var summary: String
+            var paragraphs: [String]
+            var minutes: Int
+            var url: String
+            var summarisedByAI: Bool?
+            var publishedAt: Double?
+            var engine: String?
+        }
+        var articles: [Item]
+    }
+
+    /// Live AI headlines from the sync service (public, no account needed).
+    private struct ArticleTextResponse: Decodable {
+        var paragraphs: [String]?
+        var error: String?
+    }
+
+    /// The readable text of a story, pulled on demand by the sync service from the publisher's page.
+    static func articleText(for link: String) async -> [String]? {
+        var components = URLComponents(string: syncURL + "/article")
+        components?.queryItems = [URLQueryItem(name: "url", value: link)]
+        guard let url = components?.url,
+              let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 40)),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let decoded = try? JSONDecoder().decode(ArticleTextResponse.self, from: data),
+              let paragraphs = decoded.paragraphs, paragraphs.count >= 2 else { return nil }
+        return paragraphs
+    }
+
+    /// Why the last news request did not use the sync service, shown in Discover so a failure is never silent.
+    nonisolated(unsafe) static var lastNewsProblem: String?
+
+    static func news(refresh: Bool = false) async throws -> [AIArticle] {
+        lastNewsProblem = nil
+        var decodedArticles: NewsResponse?
+        do {
+            guard let url = URL(string: syncURL + "/news" + (refresh ? "?refresh=1" : "")) else { throw CloudError(message: "bad URL") }
+            let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 45))
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 else { throw CloudError(message: "server answered \(status)") }
+            let decoded = try JSONDecoder().decode(NewsResponse.self, from: data)
+            if decoded.articles.isEmpty { throw CloudError(message: "server sent no stories") }
+            decodedArticles = decoded
+        } catch {
+            lastNewsProblem = (error as? CloudError)?.message ?? error.localizedDescription
+        }
+        guard let decoded = decodedArticles else {
+            // The sync service did not answer: read the public feeds on the device instead.
+            let direct = await NewsFeed.fetchLive()
+            if direct.isEmpty { throw CloudError(message: "News is unavailable (\(lastNewsProblem ?? "unknown")).") }
+            return direct
+        }
+        let accents: [Accent] = [.moss, .clay, .blue, .yellow]
+        let icons = ["sparkles", "cpu", "newspaper.fill", "brain.head.profile", "bolt.fill", "globe"]
+        return decoded.articles.enumerated().map { index, item in
+            AIArticle(id: item.id, tag: item.tag, title: item.title, summary: item.summary,
+                      paragraphs: item.paragraphs, minutes: item.minutes, accent: accents[index % accents.count],
+                      icon: icons[index % icons.count], url: item.url, isLive: true,
+                      summarisedByAI: item.summarisedByAI ?? false,
+                      published: item.publishedAt.map { Date(timeIntervalSince1970: $0 / 1000) },
+                      engine: item.engine)
+        }
+    }
+
     struct RemoteData: Decodable {
         var data: CloudData?
         var updatedAt: Double
@@ -214,6 +283,10 @@ struct CloudData: Codable, Equatable {
     var lastRead: [String: Double]
     var sourceLinks: [String: String]
     var savedAt: Date
+    /// Habits finished per day since the first sign-in, "yyyy-MM-dd" to count. Optional so older copies still load.
+    var habitLog: [String: Int]? = nil
+    /// Brain-training rounds per day, same shape.
+    var brainLog: [String: Int]? = nil
 }
 
 extension AppState {
@@ -245,7 +318,7 @@ extension AppState {
                   focusSessionsToday: focusSessionsToday, focusMinutesToday: focusMinutesToday,
                   focusStreakDays: focusStreakDays, focusDay: focusDay,
                   library: library.mapValues(\.rawValue), lastRead: lastRead, sourceLinks: sourceLinks,
-                  savedAt: savedAt)
+                  savedAt: savedAt, habitLog: HabitDayLog.all, brainLog: BrainDayLog.all)
     }
 
     /// Replaces the local data with a snapshot (from the cloud or from disk).
@@ -254,7 +327,7 @@ extension AppState {
         // A copy without a photo (saved by a build that could not read it, or by the Android app) must not
         // wipe the photo that is on this phone. Removing the photo here still syncs: that clears it locally first.
         var incoming = data.profile
-        if incoming.avatarData == nil { incoming.avatarData = profile.avatarData }
+        if incoming.avatarData == nil { incoming.avatarData = profile.avatarData ?? AvatarStore.load() }
         profile = incoming
         habits = mergedHabits(local: habits, remote: data.habits)
         let alarmChanged = alarm != data.alarm
@@ -275,6 +348,9 @@ extension AppState {
         lastRead = data.lastRead
         sourceLinks = data.sourceLinks
         saveLibrary()
+        HabitDayLog.merge(data.habitLog)
+        BrainDayLog.merge(data.brainLog)
+        habitLogVersion += 1
         // A snapshot saved yesterday (here or on another phone) still has yesterday's ticks.
         refreshForToday()
         publishWidgetData()
@@ -328,6 +404,7 @@ extension AppState {
             }
         }
         Theme.preset = profile.theme
+        DispatchQueue.main.async { Theme.applyInterfaceStyle() }
         if let email = UserDefaults.standard.string(forKey: "dayforge.accountEmail"), Keychain.get() != nil {
             account = Account(email: email, name: UserDefaults.standard.string(forKey: "dayforge.accountName") ?? "")
             syncState = .idle
@@ -405,6 +482,10 @@ extension AppState {
         do {
             let remote = try await CloudClient.pull(token: token)
             if let data = remote.data {
+                // The history in the cloud only ever grows, so it is always taken, whichever copy wins below.
+                HabitDayLog.merge(data.habitLog)
+                BrainDayLog.merge(data.brainLog)
+                habitLogVersion += 1
                 let localTime = (try? FileManager.default.attributesOfItem(atPath: stateFile?.path ?? "")[.modificationDate] as? Date) ?? .distantPast
                 if preferRemote || data.savedAt > localTime {
                     apply(data)
@@ -448,5 +529,35 @@ extension AppState {
         } else {
             syncState = .failed(message)
         }
+    }
+}
+
+enum NewsState: Equatable { case idle, loading, failed }
+
+/// The last live brief, stored so Discover is not empty offline.
+enum NewsCache {
+    private static var file: URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.appendingPathComponent("news.json")
+    }
+
+    private struct Stored: Codable {
+        var id: String, tag: String, title: String, summary: String, paragraphs: [String]
+        var minutes: Int, accent: String, icon: String, url: String?, ai: Bool, published: Date?, engine: String?
+    }
+
+    static func save(_ articles: [AIArticle]) {
+        let stored = articles.map { Stored(id: $0.id, tag: $0.tag, title: $0.title, summary: $0.summary,
+                                           paragraphs: $0.paragraphs, minutes: $0.minutes, accent: $0.accent.rawValue,
+                                           icon: $0.icon, url: $0.url, ai: $0.summarisedByAI, published: $0.published, engine: $0.engine) }
+        if let file, let data = try? JSONEncoder().encode(stored) { try? data.write(to: file, options: .atomic) }
+    }
+
+    static func load() -> [AIArticle]? {
+        guard let file, let data = try? Data(contentsOf: file),
+              let stored = try? JSONDecoder().decode([Stored].self, from: data), !stored.isEmpty else { return nil }
+        return stored.map { AIArticle(id: $0.id, tag: $0.tag, title: $0.title, summary: $0.summary,
+                                      paragraphs: $0.paragraphs, minutes: $0.minutes,
+                                      accent: Accent(rawValue: $0.accent) ?? .moss, icon: $0.icon,
+                                      url: $0.url, isLive: true, summarisedByAI: $0.ai, published: $0.published, engine: $0.engine) }
     }
 }

@@ -4,13 +4,13 @@ import AppIntents
 import ActivityKit
 
 // The app's palette, repeated here because the widget is a separate process.
-private let paper = Color(red: 0.965, green: 0.949, blue: 0.918)
-private let ink = Color(red: 0.141, green: 0.149, blue: 0.169)
-private let moss = Color(red: 0.404, green: 0.490, blue: 0.357)
-private let clay = Color(red: 0.722, green: 0.420, blue: 0.314)
-private let blue = Color(red: 0.388, green: 0.510, blue: 0.616)
-private let yellow = Color(red: 0.824, green: 0.671, blue: 0.318)
-private let deep = Color(red: 0.231, green: 0.286, blue: 0.247)
+private var paper: Color { WidgetPaletteStore.palette.paperColor }
+private var ink: Color { WidgetPaletteStore.palette.inkColor }
+private var moss: Color { WidgetPaletteStore.palette.brandColor }
+private var clay: Color { WidgetPaletteStore.palette.highlightColor }
+private var blue: Color { WidgetPaletteStore.palette.supportBlue }
+private var yellow: Color { WidgetPaletteStore.palette.supportYellow }
+private var deep: Color { WidgetPaletteStore.palette.deepColor }
 
 @main
 struct DayforgeWidgetBundle: WidgetBundle {
@@ -21,6 +21,14 @@ struct DayforgeWidgetBundle: WidgetBundle {
         AlarmWidget()
         AIBriefWidget()
         BrainTrainingWidget()
+        DaysRemainingWidget()
+        BatteryHeartsWidget()
+        WaterTrackingWidget()
+        WordClockWidget()
+        PulseScoreWidget()
+        HabitHeatmapWidget()
+        MangaWatchListWidget()
+        BrainScoreWidget()
         FocusLiveActivity()
     }
 }
@@ -51,12 +59,11 @@ struct SpendingWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "DayforgeSpending", provider: SpendingProvider()) { entry in
             SpendingWidgetView(snapshot: entry.snapshot)
-                .containerBackground(paper, for: .widget)
                 .widgetURL(URL(string: "dayforge://spending"))
         }
         .configurationDisplayName("Spending")
-        .description("This month against your budget, with one-tap expenses.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .description("Small: what you can still spend today, in dots. Medium: this month, with quick adds.")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }
 
@@ -65,19 +72,18 @@ struct SpendingWidgetView: View {
     var snapshot: FinanceSnapshot
 
     var body: some View {
-        if family == .systemSmall {
-            VStack(alignment: .leading, spacing: 6) {
-                header
-                Spacer(minLength: 0)
-                bar
-                Button(intent: OpenAddExpenseIntent()) {
-                    Label("Add", systemImage: "plus")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .frame(maxWidth: .infinity).padding(.vertical, 6)
-                        .background(clay, in: Capsule()).foregroundStyle(.white)
-                }
-                .buttonStyle(.plain)
-            }
+        content.containerBackground(for: .widget) {
+            if family == .systemSmall { Color(red: 0.105, green: 0.105, blue: 0.115) }
+            else { WidgetPaletteStore.palette.paperTinted(by: clay) }
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if family.isAccessory {
+            LockBudgetView(snapshot: snapshot)
+        } else if family == .systemSmall {
+            DailyBudgetView(snapshot: snapshot)
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 header
@@ -151,7 +157,7 @@ struct FocusWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "DayforgeFocus", provider: FocusProvider()) { entry in
             FocusWidgetView(snapshot: entry.snapshot)
-                .containerBackground(paper, for: .widget)
+                .containerBackground(WidgetPaletteStore.palette.paperTinted(by: blue), for: .widget)
                 .widgetURL(URL(string: "dayforge://focus"))
         }
         .configurationDisplayName("Focus")
@@ -230,26 +236,34 @@ struct HabitsProvider: TimelineProvider {
         if let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) {
             entries.append(HabitsEntry(date: midnight, snapshot: snapshot.asOf(midnight)))
         }
-        completion(Timeline(entries: entries, policy: .never))
+        completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(5 * 60))))
     }
 }
 
 struct HabitsWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "DayforgeHabits", provider: HabitsProvider()) { entry in
-            HabitsWidgetView(snapshot: entry.snapshot)
-                .containerBackground(paper, for: .widget)
+            HabitsRoot(snapshot: entry.snapshot)
+                .containerBackground(WidgetPaletteStore.palette.paperTinted(by: moss), for: .widget)
                 .widgetURL(URL(string: "dayforge://habits"))
         }
         .configurationDisplayName("Habits")
-        .description("A calm view of today's habit checklist.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .description("Tick habits and count water right from the Home Screen.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }
 
 struct HabitsWidgetView: View {
     @Environment(\.widgetFamily) private var family
     var snapshot: HabitsWidgetSnapshot
+
+    private var rowLimit: Int {
+        switch family {
+        case .systemSmall: return 3
+        case .systemMedium: return 4
+        default: return 7
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -263,23 +277,81 @@ struct HabitsWidgetView: View {
                     .foregroundStyle(ink.opacity(0.62))
             }
             ProgressView(value: snapshot.progress).tint(moss)
-            ForEach(Array(snapshot.items.prefix(family == .systemSmall ? 3 : 4))) { item in
-                HStack(spacing: 7) {
-                    Image(systemName: item.isDone ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(item.isDone ? moss : ink.opacity(0.35))
+            ForEach(Array(snapshot.items.prefix(rowLimit))) { item in
+                HabitWidgetRow(item: item, compact: family == .systemSmall)
+            }
+            if snapshot.items.isEmpty {
+                Text("No habits yet").font(.system(size: 12, design: .rounded)).foregroundStyle(ink.opacity(0.62))
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+/// One tappable habit. Plain habits tick on and off; counter habits (water) add one per tap, with a minus on the
+/// wider sizes. Taps run without opening the app.
+struct HabitWidgetRow: View {
+    var item: HabitWidgetItem
+    var compact: Bool
+
+    private var rowLabel: some View {
+        HStack(spacing: 7) {
+                    if item.isCounter {
+                        ZStack {
+                            Circle().stroke(moss.opacity(0.2), lineWidth: 3)
+                            Circle().trim(from: 0, to: CGFloat(item.count) / CGFloat(max(1, item.target)))
+                                .stroke(moss, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                            Image(systemName: item.isDone ? "checkmark" : "plus")
+                                .font(.system(size: 8, weight: .bold))
+                                .foregroundStyle(moss)
+                        }
+                        .frame(width: 18, height: 18)
+                    } else {
+                        Image(systemName: item.isDone ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 17))
+                            .foregroundStyle(item.isDone ? moss : ink.opacity(0.35))
+                    }
                     Text(item.title)
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundStyle(item.isDone ? ink.opacity(0.52) : ink)
                         .strikethrough(item.isDone)
                         .lineLimit(1)
                     Spacer(minLength: 0)
+                    if item.isCounter {
+                        Text("\(item.count)/\(item.target)")
+                            .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(ink.opacity(0.55))
+                    }
                 }
+                .contentShape(Rectangle())
+    }
+
+    var body: some View {
+        HStack(spacing: 7) {
+            if item.isCounter {
+                Button(intent: AnyIntent.add(item.id, 1)) { rowLabel }
+                    .buttonStyle(.plain)
+            } else {
+                Button(intent: AnyIntent.toggle(item.id)) { rowLabel }
+                    .buttonStyle(.plain)
             }
-            if snapshot.items.isEmpty {
-                Text("No habits yet").font(.system(size: 12, design: .rounded)).foregroundStyle(ink.opacity(0.62))
+            if item.isCounter && !compact && item.count > 0 {
+                Button(intent: AnyIntent.add(item.id, -1)) {
+                    Image(systemName: "minus.circle")
+                        .font(.system(size: 16))
+                        .foregroundStyle(ink.opacity(0.4))
+                }
+                .buttonStyle(.plain)
             }
         }
     }
+}
+
+/// Small helpers so the row code reads cleanly.
+enum AnyIntent {
+    static func toggle(_ id: String) -> ToggleHabitIntent { ToggleHabitIntent(habitID: id) }
+    static func add(_ id: String, _ delta: Int) -> AddHabitCountIntent { AddHabitCountIntent(habitID: id, delta: delta) }
 }
 
 // MARK: Alarm home-screen widget
@@ -307,7 +379,7 @@ struct AlarmWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "DayforgeAlarm", provider: AlarmProvider()) { entry in
             AlarmWidgetView(snapshot: entry.snapshot)
-                .containerBackground(paper, for: .widget)
+                .containerBackground(WidgetPaletteStore.palette.paperTinted(by: yellow, amount: 0.18), for: .widget)
                 .widgetURL(URL(string: "dayforge://alarm"))
         }
         .configurationDisplayName("Alarm")
@@ -396,7 +468,7 @@ struct AIBriefWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "DayforgeAIBrief", provider: AIBriefProvider()) { entry in
             AIBriefWidgetView(snapshot: entry.snapshot)
-                .containerBackground(paper, for: .widget)
+                .containerBackground(WidgetPaletteStore.palette.paperTinted(by: WidgetPaletteStore.palette.deepColor, amount: 0.16), for: .widget)
                 .widgetURL(newsURL(for: entry.snapshot))
         }
         .configurationDisplayName("AI Brief")

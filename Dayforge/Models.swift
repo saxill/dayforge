@@ -12,12 +12,19 @@ struct Habit: Identifiable, Hashable, Codable {
     var isDone: Bool
     /// Days this habit was completed, as "yyyy-MM-dd" keys, oldest first.
     var doneDays: [String] = []
+    /// Counter habits (water, pages): done once `count` reaches `target`. A target of 1 is a plain tick.
+    var target: Int = 1
+    var count: Int = 0
+    var unit: String = ""
+
+    var isCounter: Bool { target > 1 }
+    var countText: String { unit.isEmpty ? "\(count)/\(target)" : "\(count)/\(target) \(unit)" }
 
     /// About a year of history: enough for streaks and the week strip, small enough to sync.
     static let historyLimit = 400
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, detail, icon, accent, streak, isDone, doneDays
+        case id, title, detail, icon, accent, streak, isDone, doneDays, target, count, unit
     }
 }
 
@@ -37,6 +44,10 @@ extension Habit {
             // Saves from before history existed only knew "done" and a streak count.
             doneDays = HabitHistory.migratedDays(isDone: isDone, streak: streak)
         }
+        // Saves from before counters existed (on the phone or in the cloud) are plain ticks.
+        target = try values.decodeIfPresent(Int.self, forKey: .target) ?? 1
+        count = try values.decodeIfPresent(Int.self, forKey: .count) ?? 0
+        unit = try values.decodeIfPresent(String.self, forKey: .unit) ?? ""
     }
 
     /// Lines `isDone` and `streak` up with the history for the given day.
@@ -249,6 +260,13 @@ struct AIArticle: Identifiable, Hashable {
     var icon: String
     var sourceURL: URL? = nil
     var sourceName: String? = nil
+    /// Set for live stories: where the full article lives.
+    var url: String? = nil
+    var isLive: Bool = false
+    var summarisedByAI: Bool = false
+    var published: Date? = nil
+    /// Who wrote the summary: "nim", "workers-ai" or "feed" (the publisher's own text).
+    var engine: String? = nil
 
     var hasInAppBrief: Bool {
         !summary.isEmpty
@@ -280,8 +298,8 @@ extension AIArticle {
                             minutes: minutes,
                             accent: accent.rawValue,
                             icon: icon,
-                            sourceURL: sourceURL?.absoluteString,
-                            sourceName: sourceName)
+                            sourceURL: sourceURL?.absoluteString ?? url,
+                            sourceName: sourceName ?? tag)
     }
 }
 

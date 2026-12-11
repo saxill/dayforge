@@ -22,6 +22,15 @@ struct HabitManagerSheet: View {
                         .font(.system(size: 15, design: .rounded))
                         .foregroundStyle(Theme.inkSoft)
 
+                    // SwiftPieces "Activity Heatmap": a darker square means more habits finished that day.
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("YOUR STREAK")
+                            .font(.system(size: 11, weight: .heavy, design: .rounded)).tracking(0.8)
+                            .foregroundStyle(Theme.inkSoft)
+                        ActivityHeatmap(HabitDayLog.counts(), messages: StreakCard.messages, valueLabel: StreakCard.valueText)
+                            .accessibilityLabel("Habits finished per day")
+                    }
+
                     if draftHabits.isEmpty {
                         EmptyStateView(icon: "leaf", title: "No habits yet", message: "Use Add habit to create your first daily check-in.")
                     } else {
@@ -64,6 +73,7 @@ struct HabitManagerSheet: View {
                 }
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+                .themedSheet()
             }
         }
     }
@@ -91,7 +101,7 @@ struct HabitManagerSheet: View {
                         .foregroundStyle(Theme.inkSoft)
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressScaleStyle())
 
             Toggle("Completed", isOn: completionBinding(for: habit.id))
                 .labelsHidden()
@@ -133,6 +143,10 @@ private struct HabitEditorSheet: View {
     @State private var icon: String
     @State private var accent: Accent
     @State private var isDone: Bool
+    @State private var isCounter: Bool
+    @State private var target: Int
+    @State private var unit: String
+    private let initialCount: Int
 
     private let icons = ["checkmark.circle.fill", "drop.fill", "figure.walk", "book.fill", "pencil.line", "heart.fill",
                          "moon.stars.fill", "figure.run", "dumbbell.fill", "leaf.fill", "brain.head.profile", "fork.knife",
@@ -148,6 +162,10 @@ private struct HabitEditorSheet: View {
         _icon = State(initialValue: habit.icon)
         _accent = State(initialValue: habit.accent)
         _isDone = State(initialValue: habit.isDone)
+        _isCounter = State(initialValue: habit.isCounter)
+        _target = State(initialValue: max(2, habit.target))
+        _unit = State(initialValue: habit.unit)
+        initialCount = habit.count
     }
 
     private var trimmedTitle: String {
@@ -163,6 +181,8 @@ private struct HabitEditorSheet: View {
                     textFields
                     iconPicker
                     accentPicker
+
+                    counterSection
 
                     Toggle("Completed today", isOn: $isDone)
                         .tint(Theme.moss)
@@ -287,15 +307,37 @@ private struct HabitEditorSheet: View {
         }
     }
 
+    private var counterSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Toggle("Count it (like glasses of water)", isOn: $isCounter)
+                .tint(Theme.moss)
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
+            if isCounter {
+                Stepper("Daily goal: \(target)", value: $target, in: 2...99)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                TextField("Unit, e.g. glasses", text: $unit)
+                    .font(.system(size: 16, design: .rounded))
+                    .padding(16)
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
+            }
+        }
+    }
+
     private func save() {
         guard canSave else { return }
         // Start from the original so the habit keeps its completion history.
+        let goal = isCounter ? target : 1
+        let count = isCounter ? (isDone ? max(initialCount, goal) : min(initialCount, goal - 1)) : 0
         var habit = original
         habit.title = trimmedTitle
         habit.detail = detail.trimmingCharacters(in: .whitespacesAndNewlines)
         habit.icon = icon
         habit.accent = accent
-        habit.isDone = isDone
+        habit.target = goal
+        habit.count = count
+        habit.unit = isCounter ? unit.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        habit.isDone = isCounter ? count >= goal : isDone
         onSave(habit)
         dismiss()
     }

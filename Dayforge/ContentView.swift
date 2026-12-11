@@ -10,6 +10,7 @@ struct ContentView: View {
     @State private var showBrainTraining = false
     @Environment(\.scenePhase) private var scenePhase
     @State private var showSplash = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var splash: some View {
         ZStack {
@@ -53,17 +54,25 @@ struct ContentView: View {
                 .tag(AppTab.profile)
         }
         .id(app.profile.theme)
-        .preferredColorScheme(app.profile.theme.isDark ? .dark : .light)
+        .transition(.opacity)
+        .background(Theme.background.ignoresSafeArea())
+        // Changing theme crossfades (critically damped, no overshoot) so brightness eases rather than flashing.
+        // Reduce Motion gets a short plain fade.
+        .animation(reduceMotion ? .easeInOut(duration: 0.15) : .smooth(duration: 0.45), value: app.profile.theme)
         .environmentObject(app)
         .tint(Theme.moss)
+        .preferredColorScheme(app.profile.theme.isDark ? .dark : .light)
         .overlay { if showSplash { splash } }
+        .scrollDismissesKeyboard(.interactively)
+        .onAppear { Theme.applyInterfaceStyle(); KeyboardTapDismisser.install() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 app.refreshAlarmRinging()
                 app.refreshForToday()
                 app.recheckAlarmIfBlocked()
                 app.drainPending()
-                if app.requestAddExpense { tab = .today }
+                Task { await app.refreshNews() }
+                if app.requestAddExpense || app.requestEditBudget { tab = .today }
                 if app.account != nil {
                     Task {
                         await app.refreshPair()
@@ -86,6 +95,10 @@ struct ContentView: View {
         .onOpenURL { url in route(url) }
         .task {
             openPendingRoute()
+            app.drainPending()
+            await app.refreshNews()
+        }
+        .task {
             try? await Task.sleep(nanoseconds: 900_000_000)
             withAnimation(.easeOut(duration: 0.35)) { showSplash = false }
         }

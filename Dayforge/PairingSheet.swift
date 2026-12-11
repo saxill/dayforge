@@ -181,7 +181,7 @@ struct PairingSheet: View {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "person.2.fill")
                     .font(.system(size: 21, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onBrand)
                     .frame(width: 48, height: 48)
                     .background(Theme.moss, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
@@ -426,12 +426,8 @@ private struct PartnerHistoryView: View {
                     .foregroundStyle(Theme.inkSoft)
             }
 
-            Picker("History range", selection: $days) {
-                Text("Last 7 days").tag(7)
-                Text("Last 30 days").tag(30)
-            }
-            .pickerStyle(.segmented)
-            .accessibilityLabel("Partner history range")
+            ThemeSegmented(selection: $days, options: [(7, "Last 7 days"), (30, "Last 30 days")])
+                .accessibilityLabel("Partner history range")
 
             if entries.isEmpty {
                 Text("No daily history yet.")

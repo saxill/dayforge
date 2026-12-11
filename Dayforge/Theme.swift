@@ -1,10 +1,11 @@
 import SwiftUI
+import UIKit
 
 /// Dayforge design system: warm off-white paper, deep charcoal ink and four muted accents.
 /// Brand colour sets the user can switch between. Each keeps the same dusty, earthy saturation so any
 /// preset sits with the quiet blue and yellow supporting tints.
 enum ThemePreset: String, CaseIterable, Codable, Identifiable {
-    case moss, terracotta, ocean, dusk, sakura, sunset, teal, graphite, midnight, forest, ember, amoled
+    case moss, terracotta, ocean, dusk, sakura, sunset, teal, graphite, midnight, forest, ember, amoled, mono, snow
 
     var id: String { rawValue }
 
@@ -22,60 +23,14 @@ enum ThemePreset: String, CaseIterable, Codable, Identifiable {
         case .forest: return "Forest"
         case .ember: return "Ember"
         case .amoled: return "Amoled"
+        case .mono: return "Mono"
+        case .snow: return "Snow"
         }
     }
 
     /// Dark themes flip the page, cards and text; the app follows with a dark system appearance.
-    var isDark: Bool { [.dusk, .graphite, .midnight, .forest, .ember, .amoled].contains(self) }
-
-    /// Page background. Every theme tints the whole page with its own colour, not just the accents.
-    var paper: Color {
-        switch self {
-        case .moss: return Color(red: 0.918, green: 0.945, blue: 0.906)
-        case .terracotta: return Color(red: 0.984, green: 0.913, blue: 0.855)
-        case .ocean: return Color(red: 0.882, green: 0.929, blue: 0.976)
-        case .dusk: return Color(red: 0.110, green: 0.086, blue: 0.176)
-        case .sakura: return Color(red: 0.992, green: 0.894, blue: 0.918)
-        case .sunset: return Color(red: 0.992, green: 0.894, blue: 0.784)
-        case .teal: return Color(red: 0.851, green: 0.941, blue: 0.929)
-        case .graphite: return Color(red: 0.075, green: 0.078, blue: 0.090)
-        case .midnight: return Color(red: 0.043, green: 0.078, blue: 0.149)
-        case .forest: return Color(red: 0.051, green: 0.098, blue: 0.075)
-        case .ember: return Color(red: 0.125, green: 0.063, blue: 0.067)
-        case .amoled: return Color(red: 0, green: 0, blue: 0)
-        }
-    }
-
-    /// Card surface, a step away from the page (lighter on light themes, lifted on dark ones).
-    var surface: Color {
-        switch self {
-        case .moss: return Color(red: 0.961, green: 0.980, blue: 0.949)
-        case .terracotta: return Color(red: 0.996, green: 0.957, blue: 0.925)
-        case .ocean: return Color(red: 0.957, green: 0.980, blue: 0.996)
-        case .dusk: return Color(red: 0.176, green: 0.145, blue: 0.267)
-        case .sakura: return Color(red: 0.998, green: 0.953, blue: 0.965)
-        case .sunset: return Color(red: 0.998, green: 0.949, blue: 0.894)
-        case .teal: return Color(red: 0.941, green: 0.984, blue: 0.976)
-        case .graphite: return Color(red: 0.133, green: 0.137, blue: 0.157)
-        case .midnight: return Color(red: 0.082, green: 0.122, blue: 0.208)
-        case .forest: return Color(red: 0.09, green: 0.157, blue: 0.122)
-        case .ember: return Color(red: 0.2, green: 0.106, blue: 0.11)
-        case .amoled: return Color(red: 0.082, green: 0.082, blue: 0.086)
-        }
-    }
-
-    /// Text colour.
-    var inkColor: Color {
-        switch self {
-        case .dusk: return Color(red: 0.953, green: 0.941, blue: 0.984)
-        case .graphite: return Color(red: 0.930, green: 0.934, blue: 0.945)
-        case .midnight: return Color(red: 0.929, green: 0.945, blue: 0.984)
-        case .forest: return Color(red: 0.929, green: 0.961, blue: 0.937)
-        case .ember: return Color(red: 0.984, green: 0.945, blue: 0.929)
-        case .amoled: return Color(red: 0.96, green: 0.96, blue: 0.96)
-        default: return Color(red: 0.141, green: 0.149, blue: 0.169)
-        }
-    }
+    /// Mono is full black, Snow is full white, and every other theme tints the whole page with its own colour.
+    var isDark: Bool { [.dusk, .graphite, .midnight, .forest, .ember, .amoled, .mono].contains(self) }
 
     /// The main colour: buttons, selected states, the Pulse card.
     var brand: Color {
@@ -92,6 +47,8 @@ enum ThemePreset: String, CaseIterable, Codable, Identifiable {
         case .forest: return Color(red: 0.494, green: 0.784, blue: 0.553)
         case .ember: return Color(red: 0.953, green: 0.451, blue: 0.329)
         case .amoled: return Color(red: 0.918, green: 0.761, blue: 0.388)
+        case .mono: return Color(red: 0.95, green: 0.95, blue: 0.96)
+        case .snow: return Color(red: 0.12, green: 0.12, blue: 0.13)
         }
     }
 
@@ -109,6 +66,62 @@ enum ThemePreset: String, CaseIterable, Codable, Identifiable {
         case .forest: return Color(red: 0.929, green: 0.69, blue: 0.318)
         case .ember: return Color(red: 0.949, green: 0.753, blue: 0.337)
         case .amoled: return Color(red: 0.451, green: 0.678, blue: 0.902)
+        case .mono: return Color(red: 0.80, green: 0.80, blue: 0.82)
+        case .snow: return Color(red: 0.89, green: 0.26, blue: 0.20)
+        }
+    }
+
+    /// The screen background. Every theme tints the whole page with its own colour, not just the accents.
+    var paper: Color {
+        switch self {
+        case .moss: return Color(red: 0.918, green: 0.945, blue: 0.906)
+        case .terracotta: return Color(red: 0.984, green: 0.913, blue: 0.855)
+        case .ocean: return Color(red: 0.882, green: 0.929, blue: 0.976)
+        case .dusk: return Color(red: 0.110, green: 0.086, blue: 0.176)
+        case .sakura: return Color(red: 0.992, green: 0.894, blue: 0.918)
+        case .sunset: return Color(red: 0.992, green: 0.894, blue: 0.784)
+        case .teal: return Color(red: 0.851, green: 0.941, blue: 0.929)
+        case .graphite: return Color(red: 0.075, green: 0.078, blue: 0.090)
+        case .midnight: return Color(red: 0.043, green: 0.078, blue: 0.149)
+        case .forest: return Color(red: 0.051, green: 0.098, blue: 0.075)
+        case .ember: return Color(red: 0.125, green: 0.063, blue: 0.067)
+        case .amoled, .mono: return Color(red: 0, green: 0, blue: 0)
+        case .snow: return Color(red: 1, green: 1, blue: 1)
+        }
+    }
+
+    /// Cards and sheets sitting on the background, a step away from the page (lighter on light themes, lifted on dark ones).
+    var surface: Color {
+        switch self {
+        case .moss: return Color(red: 0.961, green: 0.980, blue: 0.949)
+        case .terracotta: return Color(red: 0.996, green: 0.957, blue: 0.925)
+        case .ocean: return Color(red: 0.957, green: 0.980, blue: 0.996)
+        case .dusk: return Color(red: 0.176, green: 0.145, blue: 0.267)
+        case .sakura: return Color(red: 0.998, green: 0.953, blue: 0.965)
+        case .sunset: return Color(red: 0.998, green: 0.949, blue: 0.894)
+        case .teal: return Color(red: 0.941, green: 0.984, blue: 0.976)
+        case .graphite: return Color(red: 0.133, green: 0.137, blue: 0.157)
+        case .midnight: return Color(red: 0.082, green: 0.122, blue: 0.208)
+        case .forest: return Color(red: 0.09, green: 0.157, blue: 0.122)
+        case .ember: return Color(red: 0.2, green: 0.106, blue: 0.11)
+        case .amoled: return Color(red: 0.082, green: 0.082, blue: 0.086)
+        case .mono: return Color(red: 0.085, green: 0.085, blue: 0.095)
+        case .snow: return Color(red: 0.958, green: 0.958, blue: 0.965)
+        }
+    }
+
+    /// Primary text and icon colour.
+    var text: Color {
+        switch self {
+        case .dusk: return Color(red: 0.953, green: 0.941, blue: 0.984)
+        case .graphite: return Color(red: 0.930, green: 0.934, blue: 0.945)
+        case .midnight: return Color(red: 0.929, green: 0.945, blue: 0.984)
+        case .forest: return Color(red: 0.929, green: 0.961, blue: 0.937)
+        case .ember: return Color(red: 0.984, green: 0.945, blue: 0.929)
+        case .amoled: return Color(red: 0.96, green: 0.96, blue: 0.96)
+        case .mono: return Color(red: 0.96, green: 0.96, blue: 0.97)
+        case .snow: return Color(red: 0.05, green: 0.05, blue: 0.06)
+        default: return Color(red: 0.141, green: 0.149, blue: 0.169)
         }
     }
 
@@ -127,6 +140,8 @@ enum ThemePreset: String, CaseIterable, Codable, Identifiable {
         case .forest: return Color(red: 0.067, green: 0.2, blue: 0.133)
         case .ember: return Color(red: 0.325, green: 0.114, blue: 0.094)
         case .amoled: return Color(red: 0.2, green: 0.169, blue: 0.09)
+        case .mono: return Color(red: 0.62, green: 0.62, blue: 0.64)
+        case .snow: return Color(red: 0.30, green: 0.30, blue: 0.32)
         }
     }
 }
@@ -137,10 +152,41 @@ enum Theme {
 
     static var background: Color { preset.paper }
     static var card: Color { preset.surface }
-    static var ink: Color { preset.inkColor }
-    static var inkSoft: Color { preset.inkColor.opacity(0.62) }
-    /// Text and icons placed on an `ink`-coloured fill.
+    static var ink: Color { preset.text }
+    static var inkSoft: Color { ink.opacity(0.62) }
+    /// The colour for text and icons that sit on top of `ink` (buttons, selected chips).
     static var onInk: Color { preset.isDark ? preset.paper : .white }
+
+    /// Black or white text, whichever reads better on `color`.
+    static func readable(on color: Color) -> Color {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return (0.2126 * r + 0.7152 * g + 0.0722 * b) > 0.72 ? Color(red: 0.05, green: 0.05, blue: 0.06) : .white
+    }
+
+    /// Sets the window's light or dark style to match the theme. Sheets, pickers, text fields and toggles all take
+    /// their default text colour from the window, so this is what keeps them readable on the dark themes.
+    static func applyInterfaceStyle() {
+        let style: UIUserInterfaceStyle = preset.isDark ? .dark : .light
+        // The pull-to-refresh spinner is grey by default, which disappears on dark themes.
+        UIRefreshControl.appearance().tintColor = UIColor(Theme.ink)
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows { Self.tintRefreshControls(in: window) }
+        }
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows { window.overrideUserInterfaceStyle = style }
+        }
+    }
+
+    private static func tintRefreshControls(in view: UIView) {
+        if let control = view as? UIRefreshControl { control.tintColor = UIColor(Theme.ink) }
+        for sub in view.subviews { tintRefreshControls(in: sub) }
+    }
+
+    /// Text on the brand colour (the Pulse card, filled buttons).
+    static var onBrand: Color { readable(on: preset.brand) }
     // Palette rule: moss is the brand colour, clay is the single warm highlight, blue and yellow are quiet
     // supporting tints. All four share one dusty, earthy saturation so any pair sits together.
     static var moss: Color { preset.brand }
@@ -151,7 +197,7 @@ enum Theme {
     static var deep: Color { preset.deep }
     /// Warm brown for shadows and hairlines instead of pure black.
     static var shadow: Color { preset.isDark ? .black : Color(red: 0.239, green: 0.169, blue: 0.098) }
-    static var hairline: Color { preset.isDark ? Color.white.opacity(0.10) : Color(red: 0.239, green: 0.169, blue: 0.098).opacity(0.10) }
+    static var hairline: Color { preset.isDark ? Color.white.opacity(0.13) : Color(red: 0.239, green: 0.169, blue: 0.098).opacity(0.10) }
 
     static func title(_ size: CGFloat = 28) -> Font { .system(size: size, weight: .bold, design: .rounded) }
     static func number(_ size: CGFloat = 34) -> Font { .system(size: size, weight: .bold, design: .rounded).monospacedDigit() }
@@ -227,12 +273,12 @@ extension View {
 
 struct FilledButtonStyle: ButtonStyle {
     var tint: Color = Theme.ink
-    var foreground: Color = Theme.onInk
+    var foreground: Color? = nil
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 16, weight: .semibold, design: .rounded))
-            .foregroundStyle(foreground)
+            .foregroundStyle(foreground ?? Theme.readable(on: tint))
             .padding(.horizontal, 20)
             .padding(.vertical, 14)
             .frame(maxWidth: .infinity)
@@ -253,5 +299,12 @@ struct SoftButtonStyle: ButtonStyle {
             .padding(.vertical, 11)
             .background(tint.opacity(0.14), in: Capsule())
             .opacity(configuration.isPressed ? 0.75 : 1)
+    }
+}
+
+extension Theme {
+    /// Colours for the SwiftPieces Ring Breakdown that follow the app theme, so the figure and legend stay readable.
+    static var ringStyle: RingBreakdownStyle {
+        RingBreakdownStyle(blocks: [moss, blue, yellow, clay], rest: ink.opacity(0.14), ink: onBrand, text: ink, muted: inkSoft)
     }
 }

@@ -11,6 +11,7 @@ const env = { DAYFORGE: {
   get: async (k) => store.get(k) ?? null,
   put: async (k, v) => { store.set(k, v); },
   delete: async (k) => { store.delete(k); },
+  list: async ({ prefix = "" } = {}) => ({ keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }),
 }, NVIDIA_NIM_API_KEY: "test-only-nim-key" };
 const call = async (method, path, body, token) => {
   const res = await worker.fetch(new Request("https://x.test" + path, {
@@ -316,6 +317,25 @@ ok("the account record survives a failed deletion", store.has("user:retry@b.co")
 [s] = await call("DELETE", "/account", { email: "retry@b.co", password: "longenough1" }, tokenR); eq("the retried deletion completes", s, 200);
 ok("a retried deletion leaves nothing behind", ![...store.keys()].some((key) => key.includes(retryId) && !key.startsWith("deleted:") && !key.startsWith("rl:")) && !store.has("user:retry@b.co"));
 [s] = await call("POST", "/auth/login", { email: "retry@b.co", password: "longenough1" }); eq("the finished deletion cannot sign in", s, 401);
+
+// History only grows: a save that lost days cannot wipe the cloud copy, and deleting the account removes it all.
+[s, r] = await call("POST", "/auth/register", { email: "hist@b.co", password: "longenough1", name: "Hal" }); const tokenH = r.token;
+[s, r] = await call("GET", "/pair", null, tokenH); const histId = r.summary.userId;
+await call("PUT", "/data", { data: { habitLog: { "2026-01-01|run": 3 }, brainLog: { "2026-01-01": 5 }, drillBests: { a: 9 }, drillRounds: 4 } }, tokenH);
+later(2000);
+await call("PUT", "/data", { data: { habitLog: { "2026-01-02|run": 1 }, brainLog: {}, drillBests: { a: 2 }, drillRounds: 1 } }, tokenH);
+[s, r] = await call("GET", "/data", null, tokenH);
+eq("history from an earlier save survives a save that lost it", r.data.habitLog["2026-01-01|run"], 3);
+eq("a new day is added to the history", r.data.habitLog["2026-01-02|run"], 1);
+eq("brain history is kept too", r.data.brainLog["2026-01-01"], 5);
+eq("a personal best only goes up", r.data.drillBests.a, 9);
+eq("the round count only goes up", r.data.drillRounds, 4);
+ok("a daily snapshot of the previous copy is kept", [...store.keys()].some((key) => key.startsWith(`snap:${histId}:`)));
+const hugeLog = {};
+for (let n = 0; n < 60_000; n++) hugeLog[`2026-01-01|habit-number-${n}-with-a-long-name`] = 1;
+[s] = await call("PUT", "/data", { data: { habitLog: hugeLog } }, tokenH); eq("a history too large to store is refused", s, 413);
+[s] = await call("DELETE", "/account", { email: "hist@b.co" }, tokenH); eq("a fresh session deletes the account with history", s, 200);
+ok("history, brain history and snapshots are deleted too", ![...store.keys()].some((key) => key.includes(histId) && !key.startsWith("deleted:") && !key.startsWith("rl:")));
 
 [s] = await call("POST", "/auth/logout", null, token); eq("logout", s, 200);
 [s] = await call("GET", "/data", null, token); eq("token dead after logout", s, 401);

@@ -19,11 +19,18 @@ final class AppState: ObservableObject {
     /// Set by a widget tap: the article to open ("" means the featured one) and the Today card to scroll to.
     @Published var openArticleID: String?
     @Published var scrollToSection: TodaySection?
+    @Published var requestEditBudget = false
+    @Published var newsUpdatedAt: Date?
+    @Published var newsError: String?
+    /// Bumped when the habit history changes outside the normal flow (a cloud pull), so the heatmap redraws.
+    @Published var habitLogVersion = 0
+    /// Stories that were not in the list before the last refresh.
+    @Published var newsNewCount = 0
     /// The manga library: which series are followed, and how far each one has been read.
-    @Published var library: [String: LibraryStatus] = [:]
-    @Published var lastRead: [String: Double] = [:]
+    @Published var library: [String: LibraryStatus] = [:] { didSet { publishMangaWidget() } }
+    @Published var lastRead: [String: Double] = [:] { didSet { publishMangaWidget() } }
     /// Every series in the app: the ones from the MangaPin backup plus any started from your own files.
-    @Published var importedManga: [Manga] = []
+    @Published var importedManga: [Manga] = [] { didSet { publishMangaWidget() } }
     /// PDF / CBZ files you attached to a series, by series id. The files live in Application Support.
     @Published var localFiles: [String: [LocalChapter]] = [:]
     /// The last page you had open for each series on its source site (its manga page or a chapter).
@@ -54,7 +61,12 @@ final class AppState: ObservableObject {
 
     /// Name, theme, blob look and which Today cards show. Synced with the account.
     @Published var profile = Profile() {
-        didSet { Theme.preset = profile.theme }
+        didSet {
+            Theme.preset = profile.theme
+            if oldValue.theme != profile.theme { Theme.applyInterfaceStyle() }
+            publishWidgetTheme()
+            if oldValue.avatarData != profile.avatarData { AvatarStore.save(profile.avatarData) }
+        }
     }
     /// The signed-in account, if any. The token itself lives in the Keychain.
     @Published var account: Account?
@@ -82,17 +94,10 @@ final class AppState: ObservableObject {
     @Published var focusDurationMinutes: Int
     @Published var monthlyBudget: Double
     let focus: FocusTimer
-    @Published private(set) var articles: [AIArticle]
-    @Published private(set) var newsUpdatedAt: Date?
-    @Published private(set) var newsLoading = false
-    @Published private(set) var newsError: String?
+    @Published var articles: [AIArticle] = NewsCache.load() ?? SampleData.articles
+    @Published var newsState: NewsState = .idle
 
     init() {
-        let savedNews = DayforgeNewsStore.snapshot
-        let savedArticles = savedNews.articles.map(AIArticle.init(newsArticle:))
-        articles = savedArticles.isEmpty ? SampleData.articles : savedArticles
-        newsUpdatedAt = savedNews.updatedAt
-
         let savedDuration = DayforgeLocalStore.focusDurationMinutes
         let savedBudget = DayforgeLocalStore.monthlyBudget
         let savedNotifications = DayforgeLocalStore.brainTrainingNotifications
@@ -163,7 +168,14 @@ final class AppState: ObservableObject {
     func toggleHabit(_ id: String) {
         refreshForToday()
         guard let index = habits.firstIndex(where: { $0.id == id }) else { return }
-        habits[index].setDone(!habits[index].isDone)
+        if habits[index].isCounter {
+            HabitsWidgetStore.lastCounterID = id
+            // Tapping a counter habit adds one; tapping a finished one starts the count over.
+            habits[index].count = habits[index].isDone ? 0 : habits[index].count + 1
+            habits[index].setDone(habits[index].count >= habits[index].target)
+        } else {
+            habits[index].setDone(!habits[index].isDone)
+        }
         persistHabits()
         publishWidgetData()
         queueMotivationPublish()
@@ -177,6 +189,69 @@ final class AppState: ObservableObject {
         persistHabits()
         publishWidgetData()
         queueMotivationPublish()
+    }
+
+    /// Adds to (or removes from) a counter habit, e.g. one more glass of water.
+    func addCount(_ id: String, by delta: Int) {
+        guard let index = habits.firstIndex(where: { $0.id == id }), habits[index].isCounter else { return }
+        HabitsWidgetStore.lastCounterID = id
+        habits[index].count = min(999, max(0, habits[index].count + delta))
+        habits[index].setDone(habits[index].count >= habits[index].target)
+        persistHabits()
+        publishWidgetData()
+        queueMotivationPublish()
+    }
+
+    /// Applies taps made on the Habits widget while the app was closed.
+    func drainHabitActions() {
+        let actions = HabitActionStore.takePending()
+        guard !actions.isEmpty else { return }
+        for action in actions {
+            guard let index = habits.firstIndex(where: { $0.id == action.habitID }) else { continue }
+            if habits[index].isCounter {
+                // A counter only counts today; a tap made on an earlier day has nothing left to count.
+                guard Calendar.current.isDateInToday(action.date) else { continue }
+                habits[index].count = min(999, max(0, habits[index].count + action.delta))
+                habits[index].setDone(habits[index].count >= habits[index].target)
+            } else {
+                let day = min(action.date, Date())
+                let done = action.setDone ?? !habits[index].isDone
+                habits[index].setDone(done, on: day)
+                habits[index].refresh()
+            }
+        }
+        persistHabits()
+        publishWidgetData()
+        queueMotivationPublish()
+    }
+
+    /// Earlier builds had "Drink water" as a plain tick. Turn it into the 8-glass counter once.
+    func migrateWaterCounter() {
+        let key = "dayforge.waterCounterMigrated"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        guard let index = habits.firstIndex(where: { $0.id == "water" && !$0.isCounter }) else { return }
+        habits[index].target = 8
+        habits[index].unit = "glasses"
+        habits[index].count = habits[index].isDone ? 8 : 0
+        persistHabits()
+        publishWidgetData()
+    }
+
+    func rolloverIfNeeded(now: Date = Date()) {
+        let key = FinanceStore.dayKey(now)
+        let defaults = UserDefaults.standard
+        guard let last = defaults.string(forKey: "dayforge.lastRollover") else {
+            defaults.set(key, forKey: "dayforge.lastRollover")
+            return
+        }
+        guard last != key else { return }
+        // A new day starts every counter from zero. Whether a habit is ticked and how long its streak is come from
+        // its history, and the focus totals roll over by their own day, both in `refreshForToday`.
+        for index in habits.indices { habits[index].count = 0 }
+        defaults.set(key, forKey: "dayforge.lastRollover")
+        persistHabits()
+        publishWidgetData()
     }
 
     func updateHabits(_ updated: [Habit]) {
@@ -271,6 +346,15 @@ final class AppState: ObservableObject {
         return expenses.filter { calendar.isDate($0.date, equalTo: Date(), toGranularity: .month) }
     }
 
+    /// This month's spending split by category, biggest first, for the ring on the Spending card.
+    var monthlyByCategory: [(category: ExpenseCategory, total: Double)] {
+        Dictionary(grouping: currentMonthExpenses, by: \.category)
+            .map { ($0.key, $0.value.reduce(0) { $0 + $1.amount }) }
+            .filter { $0.1 > 0 }
+            .sorted { $0.1 > $1.1 }
+            .map { (category: $0.0, total: $0.1) }
+    }
+
     var monthlySpend: Double { currentMonthExpenses.reduce(0) { $0 + $1.amount } }
 
     var budgetProgress: Double { monthlyBudget > 0 ? min(1, monthlySpend / monthlyBudget) : 0 }
@@ -280,98 +364,6 @@ final class AppState: ObservableObject {
     }
 
     // MARK: Shortcuts and widget
-
-    /// Refreshes live AI news in the app process. The result is persisted before the widget
-    /// timeline is reloaded, so the app and widget always move through the same data path.
-    func refreshNews() async {
-        guard !newsLoading else { return }
-        newsLoading = true
-        newsError = nil
-        defer { newsLoading = false }
-
-        do {
-            let snapshot = try await DayforgeNewsClient.fetch()
-            let savedByID = articles.reduce(into: [String: AIArticle]()) { result, article in
-                result[article.id] = article
-            }
-            let refreshedArticles = snapshot.articles.map { article in
-                var article = article
-                if let saved = savedByID[article.id], article.paragraphs.isEmpty {
-                    article.paragraphs = saved.paragraphs
-                    article.minutes = saved.minutes
-                }
-                // A previously successful NIM brief is valid offline cache. It may be
-                // carried forward for the same RSS item, but publisher text never fills it.
-                article.brief = savedByID[article.id]?.newsArticle.brief
-                return article
-            }
-            articles = refreshedArticles.map(AIArticle.init(newsArticle:))
-            newsUpdatedAt = snapshot.updatedAt
-            publishWidgetData()
-        } catch {
-            if !Task.isCancelled {
-                newsError = error.localizedDescription
-            }
-        }
-    }
-
-    /// Generates a brief only from extracted publisher paragraphs. The worker keeps the NIM
-    /// API key server-side; news briefing does not require a Dayforge account because article
-    /// text is public and the app is usable without signing in.
-    /// A failed request leaves the article unbriefed so publisher metadata or extraction can
-    /// never be mistaken for an AI result.
-    func requestBrief(for article: AIArticle) async throws -> AIArticle {
-        if let current = articles.first(where: { $0.id == article.id }), current.hasInAppBrief {
-            return current
-        }
-
-        let articleWithContent = try await loadPublisherContent(for: article)
-
-        let content = articleWithContent.paragraphs.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !content.isEmpty else {
-            throw CloudError(message: "The publisher article text is not available for briefing.")
-        }
-
-        // The worker accepts at most 20,000 characters. The complete extracted paragraphs
-        // remain on the article for display; only the request payload is bounded.
-        let requestContent = String(content.prefix(20_000))
-        let brief = try await CloudClient.brief(content: requestContent, title: articleWithContent.title)
-        guard brief.isUsable else {
-            throw CloudError(message: "The AI brief service returned unusable output.")
-        }
-
-        guard let index = articles.firstIndex(where: { $0.id == article.id }) else {
-            throw CloudError(message: "That article is no longer available.")
-        }
-        articles[index].summary = brief.summary
-        articles[index].keyPoints = brief.keyPoints
-        publishWidgetData()
-        return articles[index]
-    }
-
-    /// Loads the publisher text for the detail view. It is deliberately separate from brief
-    /// generation so the full article can still be read when NIM is unavailable or the user
-    /// has not signed in.
-    func loadPublisherContent(for article: AIArticle) async throws -> AIArticle {
-        guard let index = articles.firstIndex(where: { $0.id == article.id }) else {
-            throw CloudError(message: "That article is no longer available.")
-        }
-        if !articles[index].paragraphs.isEmpty { return articles[index] }
-
-        guard articles[index].sourceURL != nil else {
-            throw CloudError(message: "The full publisher article is not available in this story.")
-        }
-        guard let paragraphs = await DayforgeNewsEnricher.fetchContent(for: articles[index].newsArticle),
-              !paragraphs.isEmpty else {
-            throw CloudError(message: "The publisher article could not be loaded in Dayforge.")
-        }
-
-        articles[index].paragraphs = paragraphs
-        let wordCount = max(1, paragraphs.joined(separator: " ").split { $0.isWhitespace }.count)
-        articles[index].minutes = max(1, min(8, (wordCount + 179) / 180))
-        publishWidgetData()
-        return articles[index]
-    }
 
     /// Writes this month's totals where the spending widget and intents can read them.
     func publishFinance() {
@@ -386,11 +378,21 @@ final class AppState: ObservableObject {
 
     /// Folds in expenses logged by Shortcuts or the widget while the app was closed.
     func drainPending() {
+        // iOS renders upcoming widget frames ahead of time. After an update those stale frames would keep the old
+        // look, so every launch asks all widgets to rebuild their timelines.
+        WidgetCenter.shared.reloadAllTimelines()
+        migrateWaterCounter()
+        rolloverIfNeeded()
+        drainHabitActions()
         let queued = FinanceStore.takePending()
         let known = Set(expenses.map { $0.id.uuidString })
         for item in queued where !known.contains(item.id) {
             expenses.append(Expense(id: UUID(uuidString: item.id) ?? UUID(), amount: item.amount,
                                     category: ExpenseCategory(rawValue: item.category) ?? .other, note: item.note, date: item.date))
+        }
+        if FinanceStore.openBudgetRequested {
+            FinanceStore.openBudgetRequested = false
+            requestEditBudget = true
         }
         if FinanceStore.openAddRequested {
             FinanceStore.openAddRequested = false
@@ -465,11 +467,82 @@ final class AppState: ObservableObject {
         WidgetCenter.shared.reloadTimelines(ofKind: "DayforgeFocus")
     }
 
+    /// Hands the current colour set to the widgets so they match the app's theme.
+    func publishWidgetTheme() {
+        func parts(_ color: Color) -> [Double] {
+            let ui = UIColor(color)
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+            return [Double(r), Double(g), Double(b)]
+        }
+        let preset = profile.theme
+        // Light themes keep the tinted paper; the dark themes and Snow send their exact background and text colours.
+        let exact = preset.isDark || preset == .snow
+        let palette = WidgetPalette(brand: parts(preset.brand), highlight: parts(preset.highlight), deep: parts(preset.deep),
+                                    paper: exact ? parts(Theme.background) : [], ink: exact ? parts(Theme.ink) : [])
+        guard palette != WidgetPaletteStore.palette else { return }
+        WidgetPaletteStore.palette = palette
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// Pulls the live AI brief. Keeps the last good copy (or the samples) if the network fails.
+    @MainActor
+    func refreshNews(force: Bool = false) async {
+        // Already fetching (launch, foreground and pull-to-refresh can overlap): wait for that one instead.
+        if newsState == .loading { while newsState == .loading { try? await Task.sleep(nanoseconds: 100_000_000) }; return }
+        newsState = .loading
+        // Run in its own task. SwiftUI cancels a refreshable's task when the screen re-renders, and that
+        // cancelled the request ("cancelled") before it could finish.
+        let result: Result<[AIArticle], Error> = await Task { () -> Result<[AIArticle], Error> in
+            do { return .success(try await CloudClient.news(refresh: force)) } catch { return .failure(error) }
+        }.value
+        switch result {
+        case .success(let live) where !live.isEmpty:
+            let known = Set(articles.map(\.id))
+            newsNewCount = articles.first?.isLive == true ? live.filter { !known.contains($0.id) }.count : live.count
+            articles = live
+            NewsCache.save(live)
+            newsUpdatedAt = Date()
+            newsError = nil
+            newsState = .idle
+            publishWidgetData()
+        case .success:
+            newsState = .idle
+        case .failure(let error):
+            newsError = (error as? CloudError)?.message ?? error.localizedDescription
+            newsState = .failed
+        }
+    }
+
     /// Publishes the small, process-safe snapshots used by the extra widgets.
+    /// The series for the Manga watch list widget: followed imported series first, newest chapter first.
+    func publishMangaWidget() {
+        let followed = importedManga.filter { library[$0.id] != nil && library[$0.id] != .completed }
+        let pool = followed.isEmpty ? importedManga : followed
+        let top = pool.sorted { ($0.latestAt ?? .distantPast) > ($1.latestAt ?? .distantPast) }.prefix(5)
+        let items = top.map { manga -> MangaWidgetItem in
+            var thumb: Data?
+            if let data = manga.coverData, let image = UIImage(data: data) {
+                let size = CGSize(width: 68, height: 88)
+                thumb = UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.6) { _ in
+                    image.draw(in: CGRect(origin: .zero, size: size))
+                }
+            }
+            return MangaWidgetItem(id: manga.id, title: manga.title, read: chaptersRead(manga), latest: manga.chapters,
+                                   latestAt: manga.latestAt, cover: thumb)
+        }
+        let snapshot = MangaWidgetSnapshot(items: Array(items))
+        guard snapshot != MangaWidgetStore.snapshot else { return }
+        MangaWidgetStore.snapshot = snapshot
+        WidgetCenter.shared.reloadTimelines(ofKind: "DayforgeMangaWatch")
+    }
+
     func publishWidgetData() {
+        publishMangaWidget()
         let habitItems = habits.map {
             HabitWidgetItem(id: $0.id, title: $0.title, detail: $0.detail, icon: $0.icon,
-                            accent: $0.accent.rawValue, streak: $0.streak, isDone: $0.isDone)
+                            accent: $0.accent.rawValue, streak: $0.streak, isDone: $0.isDone,
+                            target: $0.target, count: $0.count, unit: $0.unit)
         }
         HabitsWidgetStore.snapshot = HabitsWidgetSnapshot(completed: habitsDone,
                                                           total: habits.count,
@@ -481,8 +554,15 @@ final class AppState: ObservableObject {
         DayforgeNewsStore.snapshot = DayforgeNewsSnapshot(articles: articles.map(\.newsArticle),
                                                           updatedAt: newsUpdatedAt)
         BrainTrainingWidgetStore.snapshot = brainTrainingWidgetSnapshot
+        ScoreStore.snapshot = ScoreSnapshot(pulse: pulse, habitsDone: habitsDone, habitsTotal: habits.count,
+                                            focusMinutes: focusMinutesToday,
+                                            brainBest: drillBests.values.max() ?? 0, brainRounds: drillRounds)
+        WidgetCenter.shared.reloadTimelines(ofKind: "DayforgePulse")
+        WidgetCenter.shared.reloadTimelines(ofKind: "DayforgeHeatmap")
+        WidgetCenter.shared.reloadTimelines(ofKind: "DayforgeBrain")
         publishFocusWidget()
         WidgetCenter.shared.reloadTimelines(ofKind: "DayforgeHabits")
+        WidgetCenter.shared.reloadTimelines(ofKind: "DayforgeWater")
         WidgetCenter.shared.reloadTimelines(ofKind: "DayforgeAlarm")
         WidgetCenter.shared.reloadTimelines(ofKind: "DayforgeAIBrief")
         WidgetCenter.shared.reloadTimelines(ofKind: "DayforgeBrainTraining")
@@ -590,6 +670,7 @@ final class AppState: ObservableObject {
     /// the day's focus totals. Cheap and safe to call often; it only publishes when something changed.
     func refreshForToday(now: Date = Date()) {
         retireRungOnceAlarm(now: now)
+        rolloverIfNeeded(now: now)
 
         var refreshed = habits
         for index in refreshed.indices { refreshed[index].refresh(on: now) }
@@ -667,6 +748,8 @@ final class AppState: ObservableObject {
     func record(_ result: DrillResult) -> DrillResult {
         var scored = result
         drillRounds += 1
+        BrainDayLog.increment()
+        habitLogVersion += 1
         let key = drillKey(result.mode, level: result.level)
         let previous = drillBests[key]
         if result.correct > (previous ?? 0) {

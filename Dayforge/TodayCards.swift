@@ -51,10 +51,12 @@ struct PulseCard: View {
         VStack(spacing: 16) {
             HStack(spacing: 18) {
                 ZStack {
-                    ProgressRing(progress: Double(app.pulse) / 100, lineWidth: 11, tint: .white)
-                    Text("\(app.pulse)")
+                    ProgressRing(progress: Double(app.pulse) / 100, lineWidth: 11, tint: Theme.onBrand)
+                    // SwiftPieces "Odometer": the score's digits roll when it changes.
+                    Odometer(value: Double(app.pulse), showsDelta: false,
+                             style: OdometerStyle(up: Theme.onBrand, down: Theme.onBrand, ink: Theme.moss, muted: Theme.onBrand.opacity(0.6)))
                         .font(Theme.number(30))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onBrand)
                 }
                 .frame(width: 92, height: 92)
 
@@ -63,25 +65,25 @@ struct PulseCard: View {
                         Text("Dayforge pulse")
                             .font(.system(size: 13, weight: .bold, design: .rounded))
                             .tracking(0.8)
-                            .foregroundStyle(.white.opacity(0.8))
+                            .foregroundStyle(Theme.onBrand.opacity(0.8))
                         Spacer(minLength: 0)
                         Button(action: makeShareImage) {
                             Image(systemName: "square.and.arrow.up")
                                 .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Theme.onBrand)
                                 .padding(8)
-                                .background(.white.opacity(0.16), in: Circle())
+                                .background(Theme.onBrand.opacity(0.16), in: Circle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Share your Dayforge pulse")
                     }
                     Text(message)
                         .font(.system(size: 18, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onBrand)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("\(app.habitsDone) of \(app.habits.count) habits, \(app.focusMinutesToday) focus min")
                         .font(.system(size: 13, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.82))
+                        .foregroundStyle(Theme.onBrand.opacity(0.82))
                 }
                 Spacer(minLength: 0)
             }
@@ -97,10 +99,10 @@ struct PulseCard: View {
                         .font(.system(size: 11, weight: .bold))
                 }
                 .font(.system(size: 13, weight: .bold, design: .rounded))
-                .foregroundStyle(Theme.deep)
+                .foregroundStyle(Theme.onBrand == .white ? Theme.deep : .white)
                 .padding(.horizontal, 13)
                 .padding(.vertical, 11)
-                .background(.white.opacity(0.92), in: Capsule())
+                .background(Theme.onBrand.opacity(0.92), in: Capsule())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(nextMoveTitle)
@@ -117,6 +119,7 @@ struct PulseCard: View {
         .sheet(isPresented: shareSheetPresented) {
             if let shareImage {
                 PulseShareSheet(image: shareImage)
+                    .themedSheet()
             }
         }
     }
@@ -223,6 +226,14 @@ struct ShortcutCard: View {
 // MARK: Habits
 
 struct HabitsCard: View {
+    /// The same corner radius as the other cards, so swiped rows do not look rounder than the rest of Today.
+    static var swipeStyle: SwipeActionRowStyle {
+        var style = SwipeActionRowStyle()
+        style.cornerRadius = 18
+        style.tileWidth = 74
+        return style
+    }
+
     @EnvironmentObject private var app: AppState
     @State private var showManager = false
     @State private var showHistory = false
@@ -274,10 +285,29 @@ struct HabitsCard: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Shows habit completion for past days")
 
-                VStack(spacing: 4) {
+                VStack(spacing: 12) {
                     ForEach(app.habits) { habit in
-                        HabitRow(habit: habit) {
-                            withAnimation(.snappy) { app.toggleHabit(habit.id) }
+                        // SwiftPieces "Swipe Action Row": swipe right to tick or add one, swipe left to reset.
+                        SwipeActionRow(
+                            id: habit.id,
+                            leading: [.init(habit.isCounter ? "+1" : (habit.isDone ? "Undo" : "Done"),
+                                            systemImage: habit.isCounter ? "plus" : "checkmark", tint: Theme.moss) {
+                                withAnimation(.snappy) { app.toggleHabit(habit.id) }
+                            }],
+                            trailing: [.init("Reset", systemImage: "arrow.counterclockwise", tint: Theme.clay) {
+                                withAnimation(.snappy) {
+                                    if habit.isCounter { app.addCount(habit.id, by: -habit.count) }
+                                    else if habit.isDone { app.toggleHabit(habit.id) }
+                                }
+                            }],
+                            background: Theme.card,
+                            style: Self.swipeStyle
+                        ) {
+                            HabitRow(habit: habit, toggle: {
+                                withAnimation(.snappy) { app.toggleHabit(habit.id) }
+                            }, minus: { withAnimation(.snappy) { app.addCount(habit.id, by: -1) } })
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
                         }
                     }
                 }
@@ -295,6 +325,7 @@ struct HabitsCard: View {
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
+                .themedSheet()
         }
     }
 }
@@ -303,9 +334,11 @@ struct HabitRow: View {
     var habit: Habit
     var toggle: () -> Void
 
+    var minus: (() -> Void)? = nil
+
     var body: some View {
-        Button(action: toggle) {
-            HStack(spacing: 14) {
+        // A tap gesture, not a Button: a Button inside a Swipe Action Row swallows the sideways drag.
+        HStack(spacing: 14) {
                 IconBadge(systemName: habit.icon, accent: habit.accent, size: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(habit.title)
@@ -313,7 +346,9 @@ struct HabitRow: View {
                         .foregroundStyle(Theme.ink)
                         .strikethrough(habit.isDone, color: Theme.inkSoft)
                     HStack(spacing: 4) {
-                        if !habit.detail.isEmpty {
+                        if habit.isCounter {
+                            Text("\(habit.countText) ·")
+                        } else if !habit.detail.isEmpty {
                             Text("\(habit.detail) ·")
                         }
                         if habit.streak > 0 {
@@ -327,17 +362,36 @@ struct HabitRow: View {
                     .lineLimit(1)
                 }
                 Spacer()
-                Image(systemName: habit.isDone ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(habit.isDone ? Theme.moss : Theme.inkSoft.opacity(0.5))
-                    .symbolEffect(.bounce, value: habit.isDone)
+                if habit.isCounter, let minus, habit.count > 0 {
+                    Button(action: minus) {
+                        Image(systemName: "minus.circle")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(Theme.inkSoft)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove one from \(habit.title)")
+                }
+                if habit.isCounter {
+                    ZStack {
+                        ProgressRing(progress: Double(habit.count) / Double(max(1, habit.target)), lineWidth: 4, tint: habit.accent.color)
+                        Image(systemName: habit.isDone ? "checkmark" : "plus")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(habit.accent.color)
+                    }
+                    .frame(width: 30, height: 30)
+                } else {
+                    Image(systemName: habit.isDone ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 26, weight: .semibold))
+                        .foregroundStyle(habit.isDone ? Theme.moss : Theme.inkSoft.opacity(0.5))
+                        .symbolEffect(.bounce, value: habit.isDone)
+                }
             }
             .padding(.vertical, 6)
             .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        .onTapGesture(perform: toggle)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([habit.title, habit.detail, habit.streakText].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityAction(.default, toggle)
+        .accessibilityLabel([habit.title, habit.isCounter ? habit.countText : habit.detail, habit.streakText].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityValue(habit.isDone ? "Done" : "Not done")
         .accessibilityHint("Double tap to mark \(habit.isDone ? "not done" : "done")")
         .accessibilityAddTraits(.isToggle)
@@ -462,6 +516,7 @@ struct AlarmCard: View {
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
+                .themedSheet()
         }
     }
 }
@@ -578,6 +633,20 @@ struct SpendingCard: View {
                     .foregroundStyle(app.budgetRemaining < 0 ? Theme.clay : Theme.inkSoft)
             }
 
+            if app.monthlyByCategory.count >= 1 {
+                // SwiftPieces "Ring Breakdown": tap a slice to see that category's share.
+                RingBreakdown(
+                    slices: app.monthlyByCategory.map { RingBreakdown.Slice(label: $0.category.title, value: $0.total, color: $0.category.accent.color) },
+                    thickness: 26,
+                    tint: Theme.ink,
+                    format: .currency(code: app.currencyCode),
+                    showsLegend: true,
+                    style: Theme.ringStyle
+                )
+                .frame(height: 260)
+                .accessibilityLabel("Spending by category this month")
+            }
+
             if app.recentExpenses.isEmpty {
                 EmptyStateView(icon: "tray", title: "Nothing logged yet", message: "Add your first expense to start the month's total.")
             } else {
@@ -612,12 +681,19 @@ struct SpendingCard: View {
             .accessibilityHint("Opens a form to log an expense")
         }
         .dayCard()
+        .onChange(of: app.requestEditBudget) { _, wanted in
+            if wanted { showBudget = true; app.requestEditBudget = false }
+        }
+        .onAppear {
+            if app.requestEditBudget { showBudget = true; app.requestEditBudget = false }
+        }
         .sheet(isPresented: $showBudget) {
             BudgetSheet(currentBudget: app.monthlyBudget) { value in
                 _ = app.setMonthlyBudget(value)
             }
             .presentationDetents([.medium])
             .presentationDragIndicator(.visible)
+                .themedSheet()
         }
         .sheet(isPresented: $showHistory) {
             ExpenseHistorySheet()
@@ -638,6 +714,7 @@ struct SpendingCard: View {
 // MARK: Brain training and news
 
 struct BrainTrainingCard: View {
+    @EnvironmentObject private var app: AppState
     var action: () -> Void
 
     var body: some View {
@@ -652,7 +729,8 @@ struct BrainTrainingCard: View {
                     Text("Brain training")
                         .font(.system(size: 18, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
-                    Text("Sprint, Marathon and Daily drills. Up to level Brutal.")
+                    let streak = BrainDayLog.currentStreak()
+                    Text(streak > 0 ? "\u{1F525} \(streak) day streak \u{00B7} \(app.drillRounds) rounds" : "Sprint, Marathon and Daily drills. Up to level Brutal.")
                         .font(.system(size: 13, design: .rounded))
                         .foregroundStyle(.white.opacity(0.85))
                 }

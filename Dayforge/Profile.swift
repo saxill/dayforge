@@ -2,7 +2,7 @@ import Foundation
 
 /// The cards on Today that can be switched off or reordered. The greeting header always stays on top.
 enum TodaySection: String, CaseIterable, Codable, Identifiable {
-    case pulse, partner, shortcuts, habits, alarm, spending, brain, news
+    case pulse, streak, partner, shortcuts, habits, alarm, spending, brain, news
 
     var id: String { rawValue }
 
@@ -16,6 +16,7 @@ enum TodaySection: String, CaseIterable, Codable, Identifiable {
         case .spending: return "Spending"
         case .brain: return "Brain training"
         case .news: return "AI news"
+        case .streak: return "Habit streak"
         }
     }
 
@@ -30,6 +31,7 @@ enum TodaySection: String, CaseIterable, Codable, Identifiable {
         case .spending: return "This month against your budget"
         case .brain: return "Daily drills and your best scores"
         case .news: return "One curated AI story"
+        case .streak: return "Your habit streak as a year of squares"
         }
     }
 
@@ -43,6 +45,7 @@ enum TodaySection: String, CaseIterable, Codable, Identifiable {
         case .spending: return "creditcard.fill"
         case .brain: return "brain.head.profile"
         case .news: return "newspaper.fill"
+        case .streak: return "square.grid.3x3.fill"
         }
     }
 }
@@ -68,9 +71,6 @@ struct Profile: Codable, Equatable {
 
     init() {}
 
-    /// Themes that were renamed or dropped between builds, and the one that replaces each.
-    private static let renamedThemes: [String: ThemePreset] = ["mono": .graphite]
-
     // Written by hand so saves from before `sectionOrder` existed (and from the account) still load, and so
     // a theme or card that a different build named differently cannot make the whole save unreadable:
     // one unknown value used to throw, and the app then started empty and lost the photo with it.
@@ -78,7 +78,7 @@ struct Profile: Codable, Equatable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         name = (try? values.decodeIfPresent(String.self, forKey: .name)) ?? ""
         let themeName = (try? values.decodeIfPresent(String.self, forKey: .theme)) ?? nil
-        theme = themeName.flatMap { ThemePreset(rawValue: $0) ?? Self.renamedThemes[$0] } ?? .moss
+        theme = themeName.flatMap { ThemePreset(rawValue: $0) } ?? .moss
         avatarData = (try? values.decodeIfPresent(Data.self, forKey: .avatarData)) ?? nil
         let hidden = (try? values.decodeIfPresent([String].self, forKey: .hiddenSections)) ?? nil
         hiddenSections = Set((hidden ?? []).compactMap { TodaySection(rawValue: $0) })

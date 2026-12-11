@@ -66,6 +66,7 @@ enum DayforgeLocalStore {
 extension AppState {
     func persistHabits() {
         DayforgeLocalStore.saveHabits(habits)
+        HabitDayLog.record(habitsDone)
     }
 
     func persistAlarm() {

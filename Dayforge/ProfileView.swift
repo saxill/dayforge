@@ -36,11 +36,13 @@ struct ProfileView: View {
             AuthSheet()
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+                .themedSheet()
         }
         .sheet(isPresented: $showPairing) {
             PairingSheet()
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+                .themedSheet()
         }
         .onChange(of: pickedPhoto) { _, item in
             guard let item else { return }
@@ -276,22 +278,13 @@ struct ProfileView: View {
             SectionHeader(title: "Colours", trailing: "whole app")
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
                 ForEach(ThemePreset.allCases) { preset in
-                    Button { withAnimation(.snappy) { app.profile.theme = preset } } label: {
-                        VStack(spacing: 8) {
-                            ZStack {
-                                Circle().fill(preset.brand).frame(width: 44, height: 44)
-                                Circle().fill(preset.highlight).frame(width: 16, height: 16).offset(x: 14, y: 14)
-                            }
-                            Text(preset.title).font(.system(size: 12, weight: .bold, design: .rounded))
-                                .foregroundStyle(Theme.ink)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(app.profile.theme == preset ? preset.brand.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(app.profile.theme == preset ? preset.brand : Theme.hairline, lineWidth: app.profile.theme == preset ? 2 : 1))
+                    Button {
+                        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                        app.profile.theme = preset
+                    } label: {
+                        ThemeTile(preset: preset, selected: app.profile.theme == preset)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressScaleStyle())
                     .accessibilityLabel("\(preset.title) colours")
                     .accessibilityAddTraits(app.profile.theme == preset ? [.isSelected] : [])
                 }
@@ -464,11 +457,7 @@ struct AuthSheet: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(creating ? "Create your account" : "Welcome back")
                         .font(Theme.title(28)).foregroundStyle(Theme.ink)
-                    Picker("Mode", selection: $creating) {
-                        Text("Sign in").tag(false)
-                        Text("Create account").tag(true)
-                    }
-                    .pickerStyle(.segmented)
+                    ThemeSegmented(selection: $creating, options: [(false, "Sign in"), (true, "Create account")])
 
                     if creating {
                         field("Name", text: $name, content: .name)
@@ -532,5 +521,56 @@ struct AuthSheet: View {
             }
             busy = false
         }
+    }
+}
+
+/// Scales down the instant a finger lands (feedback on touch-down, not on release) and springs back.
+struct PressScaleStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 1), value: configuration.isPressed)
+    }
+}
+
+/// A miniature of the theme: its background, a card, text lines, the brand colour and the highlight.
+struct ThemeTile: View {
+    var preset: ThemePreset
+    var selected: Bool
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 14, style: .continuous).fill(preset.paper)
+                VStack(alignment: .leading, spacing: 5) {
+                    RoundedRectangle(cornerRadius: 3, style: .continuous).fill(preset.text).frame(width: 30, height: 5)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(LinearGradient(colors: [preset.brand, preset.deep], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(height: 22)
+                    HStack(spacing: 5) {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous).fill(preset.surface).frame(height: 14)
+                            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(preset.text.opacity(0.12), lineWidth: 0.5))
+                        Circle().fill(preset.highlight).frame(width: 14, height: 14)
+                    }
+                }
+                .padding(9)
+            }
+            .frame(height: 78)
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(selected ? Theme.ink : Theme.hairline, lineWidth: selected ? 2.5 : 1))
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 18))
+                        .foregroundStyle(Theme.onInk, Theme.ink)
+                        .padding(6)
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+            Text(preset.title)
+                .font(.system(size: 12, weight: selected ? .bold : .semibold, design: .rounded))
+                .foregroundStyle(selected ? Theme.ink : Theme.inkSoft)
+        }
+        .animation(.spring(response: 0.3, dampingFraction: 1), value: selected)
     }
 }

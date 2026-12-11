@@ -3,7 +3,7 @@ import Foundation
 /// Local, in-memory sample content. Everything here is invented for Dayforge.
 enum SampleData {
     static let habits: [Habit] = [
-        Habit(id: "water", title: "Drink water", detail: "8 glasses", icon: "drop.fill", accent: .blue, streak: 0, isDone: false),
+        Habit(id: "water", title: "Drink water", detail: "8 glasses", icon: "drop.fill", accent: .blue, streak: 0, isDone: false, target: 8, count: 0, unit: "glasses"),
         Habit(id: "walk", title: "Morning walk", detail: "20 minutes", icon: "figure.walk", accent: .moss, streak: 0, isDone: false),
         Habit(id: "read", title: "Read ten pages", detail: "Any book", icon: "book.fill", accent: .clay, streak: 0, isDone: false),
         Habit(id: "journal", title: "Evening journal", detail: "Three lines", icon: "pencil.line", accent: .yellow, streak: 0, isDone: false)

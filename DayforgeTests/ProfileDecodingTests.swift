@@ -8,10 +8,10 @@ final class ProfileDecodingTests: XCTestCase {
         try JSONDecoder().decode(Profile.self, from: Data(json.utf8))
     }
 
-    func testRenamedThemeKeepsThePhotoAndTheRestOfTheProfile() throws {
+    func testUnknownThemeKeepsThePhotoAndTheRestOfTheProfile() throws {
         let photo = Data([1, 2, 3, 4]).base64EncodedString()
-        let profile = try decode(#"{"name":"Sahil","theme":"mono","avatarData":"\#(photo)"}"#)
-        XCTAssertEqual(profile.theme, .graphite)
+        let profile = try decode(#"{"name":"Sahil","theme":"hologram","avatarData":"\#(photo)"}"#)
+        XCTAssertEqual(profile.theme, .moss)
         XCTAssertEqual(profile.avatarData, Data([1, 2, 3, 4]))
         XCTAssertEqual(profile.name, "Sahil")
     }

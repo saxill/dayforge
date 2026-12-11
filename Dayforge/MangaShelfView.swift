@@ -14,6 +14,7 @@ struct MangaShelfView: View {
     }
 
     @State private var tab: ShelfTab = .library
+    @Namespace private var tabNamespace
     @State private var filter: LibraryStatus?
     @State private var showImporter = false
     @State private var showFilePicker = false
@@ -37,7 +38,8 @@ struct MangaShelfView: View {
             case .sources: sources
             }
         }
-        .animation(.snappy, value: tab)
+        .animation(.spring(response: 0.35, dampingFraction: 1), value: tab)
+        .animation(.spring(response: 0.35, dampingFraction: 1), value: filter)
         #if DEBUG
         .onAppear {
             // Test hook: launch with `-debugImportPath /path/to/backup.json` to open the import preview directly.
@@ -63,6 +65,7 @@ struct MangaShelfView: View {
         .sheet(item: $parsedBackup) { backup in
             ImportBackupSheet(backup: backup)
                 .presentationDragIndicator(.visible)
+                .themedSheet()
         }
         .alert("Couldn't import", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
             Button("OK", role: .cancel) {}
@@ -103,64 +106,55 @@ struct MangaShelfView: View {
     // MARK: Tabs
 
     private var shelfTabs: some View {
-        HStack(spacing: 6) {
-            // The tabs scroll inside whatever width is left. As a plain row they could end up
-            // wider than the screen ("Updates 26" plus two buttons), which widened the whole
-            // Discover page and shifted it left of the AI Brief tab.
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(ShelfTab.allCases) { item in
-                Button {
-                    tab = item
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(item.rawValue)
-                        if item == .updates, !app.updates.isEmpty {
-                            Text("\(app.updates.count)")
-                                .font(.system(size: 11, weight: .heavy, design: .rounded))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Theme.clay, in: Capsule())
+        HStack(spacing: 10) {
+            HStack(spacing: 4) {
+                ForEach(ShelfTab.allCases) { item in
+                    let selected = tab == item
+                    Button {
+                        guard !selected else { return }
+                        UISelectionFeedbackGenerator().selectionChanged()
+                        withAnimation(.spring(response: 0.32, dampingFraction: 1)) { tab = item }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(item.rawValue)
+                            if item == .updates, !app.updates.isEmpty {
+                                Text("\(app.updates.count)")
+                                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                                    .foregroundStyle(Theme.readable(on: Theme.clay))
+                                    .padding(.horizontal, 6).padding(.vertical, 1.5)
+                                    .background(Theme.clay, in: Capsule())
+                            }
                         }
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .foregroundStyle(selected ? Theme.onInk : Theme.inkSoft)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background {
+                            if selected { Capsule().fill(Theme.ink).matchedGeometryEffect(id: "shelfPill", in: tabNamespace) }
+                        }
+                        .contentShape(Capsule())
                     }
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .lineLimit(1)
-                    .fixedSize()
-                    .foregroundStyle(tab == item ? .white : Theme.ink)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(tab == item ? Theme.ink : Theme.ink.opacity(0.07), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(item == .updates && !app.updates.isEmpty ? "Updates, \(app.updates.count) new" : item.rawValue)
-                .accessibilityAddTraits(tab == item ? [.isSelected] : [])
-                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(item == .updates && !app.updates.isEmpty ? "Updates, \(app.updates.count) new" : item.rawValue)
+                    .accessibilityAddTraits(selected ? [.isSelected] : [])
                 }
             }
-            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            Button {
-                showFilePicker = true
+            .padding(4)
+            .background(Theme.ink.opacity(0.07), in: Capsule())
+
+            Menu {
+                Button { showFilePicker = true } label: { Label("Add a PDF or CBZ", systemImage: "doc.badge.plus") }
+                Button { showImporter = true } label: { Label("Import MangaPin backup", systemImage: "square.and.arrow.down") }
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: 36, height: 36)
-                    .background(Theme.ink.opacity(0.07), in: Circle())
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Theme.onInk)
+                    .frame(width: 44, height: 44)
+                    .background(Theme.ink, in: Circle())
             }
-            .accessibilityLabel("Add your own file")
-            .accessibilityHint("Pick a PDF or CBZ to read as a new series")
-            Button {
-                showImporter = true
-            } label: {
-                Image(systemName: "square.and.arrow.down")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: 36, height: 36)
-                    .background(Theme.ink.opacity(0.07), in: Circle())
-            }
-            .accessibilityLabel("Import MangaPin backup")
-            .accessibilityHint("Opens the Files app to pick a backup file")
+            .accessibilityLabel("Add to shelf")
+            .accessibilityHint("Add your own file or import a MangaPin backup")
         }
     }
 
@@ -268,12 +262,12 @@ struct MangaShelfView: View {
                 ForEach(items) { update in
                     if let manga = app.mangaByID(update.mangaID) {
                         UpdateRow(manga: manga, update: update,
-                                  read: { withAnimation(.snappy) { app.markRead(manga, chapter: update.chapter) } },
+                                  read: { withAnimation(.spring(response: 0.35, dampingFraction: 1)) { app.markRead(manga, chapter: update.chapter) } },
                                   open: { openManga(manga) })
                     }
                 }
                 Button {
-                    withAnimation(.snappy) { app.markAllUpdatesRead() }
+                    withAnimation(.spring(response: 0.35, dampingFraction: 1)) { app.markAllUpdatesRead() }
                 } label: {
                     Label("Mark all as read", systemImage: "checkmark.circle")
                 }
@@ -323,7 +317,7 @@ struct MangaShelfView: View {
                     .dayCard(padding: 14)
                 }
                 .accessibilityLabel(searchText.isEmpty ? "Open \(source.name)" : "Search \(source.name) for \(searchText)")
-                .buttonStyle(.plain)
+                .buttonStyle(PressScaleStyle())
                 .accessibilityHint("Opens inside Dayforge")
             }
 
@@ -343,16 +337,22 @@ struct FilterChip: View {
     var action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text("\(title) \(count)")
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .foregroundStyle(selected ? Theme.ink : Theme.inkSoft)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(selected ? Theme.yellow.opacity(0.35) : Theme.ink.opacity(0.06), in: Capsule())
-                .overlay(Capsule().stroke(selected ? Theme.yellow : .clear, lineWidth: 1.5))
+        Button {
+            if !selected { UISelectionFeedbackGenerator().selectionChanged() }
+            action()
+        } label: {
+            HStack(spacing: 6) {
+                Text(title)
+                Text("\(count)").opacity(0.6).monospacedDigit()
+            }
+            .font(.system(size: 13, weight: .bold, design: .rounded))
+            .foregroundStyle(selected ? Theme.onInk : Theme.inkSoft)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(selected ? Theme.ink : Theme.ink.opacity(0.07), in: Capsule())
+            .animation(.spring(response: 0.3, dampingFraction: 1), value: selected)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScaleStyle())
         .accessibilityLabel("\(title), \(count) series")
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
@@ -370,10 +370,12 @@ struct LibraryTile: View {
                 ZStack(alignment: .topTrailing) {
                     MangaCover(manga: manga, titleSize: 12)
                         .aspectRatio(0.68, contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .shadow(color: .black.opacity(0.18), radius: 8, x: 0, y: 4)
                     if unread > 0 {
                         Text("\(unread)")
                             .font(.system(size: 12, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.readable(on: Theme.clay))
                             .frame(minWidth: 24, minHeight: 24)
                             .background(Theme.clay, in: Capsule())
                             .padding(6)
@@ -387,7 +389,7 @@ struct LibraryTile: View {
                 }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScaleStyle())
         .accessibilityLabel("\(manga.title), \(status?.title ?? "saved"), \(unread) unread chapters")
         .accessibilityHint("Opens where you left off, or the details if it's new. Long press for more options.")
     }
@@ -403,7 +405,9 @@ struct ContinueCard: View {
         Button(action: resume) {
             HStack(spacing: 12) {
                 MangaCover(manga: manga, titleSize: 10)
-                    .frame(width: 64, height: 92)
+                    .frame(width: 68, height: 98)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .shadow(color: .black.opacity(0.18), radius: 6, x: 0, y: 3)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(manga.title)
                         .font(.system(size: 15, weight: .bold, design: .rounded))
@@ -423,7 +427,7 @@ struct ContinueCard: View {
             .frame(width: 250, alignment: .leading)
             .dayCard(padding: 12)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScaleStyle())
         .accessibilityLabel("Continue \(manga.title), chapter \(chapterText(chapter))")
         .accessibilityValue("\(Int(progress * 100)) percent read")
     }
@@ -440,8 +444,9 @@ struct UpdateRow: View {
             Button(action: open) {
                 MangaCover(manga: manga, titleSize: 9)
                     .frame(width: 54, height: 76)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressScaleStyle())
             .accessibilityLabel("Open \(manga.title)")
 
             VStack(alignment: .leading, spacing: 3) {

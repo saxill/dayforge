@@ -12,8 +12,12 @@
 //   POST /pair/leave                             -> {ok}
 //   POST /brief          {content, optional title} -> {brief}
 //   DELETE /account     {email, password}        -> {ok}   (password optional right after signing in)
-// Every route except register/login needs "Authorization: Bearer <token>", except the
+//   GET  /news                                   -> {articles, updatedAt} (public, cached 30 min)
+//   GET  /article?url=                           -> {text} (public)
+// Every route except register/login/news/article needs "Authorization: Bearer <token>", except the
 // public-news /brief route, which is IP-rate-limited when no account token is supplied.
+
+import { getNews, getArticleText } from "./news.js";
 
 const SESSION_TTL = 60 * 60 * 24 * 90; // 90 days
 const INVITE_TTL = 60 * 60 * 24 * 7; // 7 days
@@ -23,6 +27,7 @@ const CODE_LENGTH = 6;
 // Avoid characters that are easy to confuse when read aloud or typed.
 const CODE_ALPHABET = "ACDEFGHJKMNPQRTUVWXYZ23479";
 const MAX_BODY = 5 * 1024 * 1024;
+const MAX_HISTORY_BYTES = 2 * 1024 * 1024; // habit history and brain-training history, each
 const MAX_ARTICLE_LENGTH = 20_000;
 const MAX_ARTICLE_TITLE_LENGTH = 200;
 const BRIEF_INTERVAL_MS = 10 * 1000;
@@ -756,8 +761,28 @@ async function requestBriefFromModel(endpoint, apiKey, model, article, timeoutMs
   return brief;
 }
 
+// Deletes every key that starts with `prefix` (the daily snapshots are named by day, so they are found this way).
+async function deleteByPrefix(env, prefix) {
+  let cursor;
+  do {
+    const page = await env.DAYFORGE.list({ prefix, cursor });
+    for (const key of page.keys) await env.DAYFORGE.delete(key.name);
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+}
+
+// Union of two { key: number } maps, keeping the larger number for a key present in both.
+function mergeMax(a, b) {
+  const out = { ...(a && typeof a === "object" ? a : {}) };
+  for (const [key, value] of Object.entries(b && typeof b === "object" ? b : {})) {
+    const number = Number(value);
+    if (Number.isFinite(number)) out[key] = Math.max(Number(out[key]) || 0, number);
+  }
+  return out;
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") {
       return new Response(null, {
         headers: {
@@ -770,6 +795,9 @@ export default {
     const url = new URL(request.url);
     try {
       if (url.pathname === "/" && request.method === "GET") return json({ ok: true, service: "dayforge-sync" });
+
+      if (url.pathname === "/article" && request.method === "GET") return json(await getArticleText(url.searchParams.get("url") || ""));
+      if (url.pathname === "/news" && request.method === "GET") return json(await getNews(env, ctx, url.searchParams.get("refresh") === "1"));
 
       if (url.pathname === "/auth/register" && request.method === "POST") {
         // Counted before any work: each sign-up costs a password hash and stores up to 5 MB.
@@ -817,6 +845,10 @@ export default {
         const stored = await env.DAYFORGE.get(`data:${id}`);
         if (!stored) return json({ data: null, updatedAt: 0 });
         const { data, updatedAt } = JSON.parse(stored);
+        // The full day by day habit history is kept apart and only ever grows, so it is always handed back whole.
+        const history = JSON.parse((await env.DAYFORGE.get(`hist:${id}`)) || "{}");
+        data.habitLog = mergeMax(history, data.habitLog);
+        data.brainLog = mergeMax(JSON.parse((await env.DAYFORGE.get(`bhist:${id}`)) || "{}"), data.brainLog);
         return json({ data, updatedAt });
       }
 
@@ -825,7 +857,35 @@ export default {
         const body = await readJSON(request, MAX_BODY);
         if (typeof body.data !== "object" || body.data === null) throw new HttpError(400, "Missing data.");
         const updatedAt = Date.now();
-        await env.DAYFORGE.put(`data:${id}`, JSON.stringify({ data: body.data, updatedAt }));
+        const previousRaw = await env.DAYFORGE.get(`data:${id}`);
+        const previous = previousRaw ? JSON.parse(previousRaw) : null;
+        const history = JSON.parse((await env.DAYFORGE.get(`hist:${id}`)) || "{}");
+
+        // Things that only ever go up are merged, never overwritten, so a phone that lost its data cannot wipe the
+        // cloud copy: habit history per day, personal best scores and the number of rounds played.
+        const incoming = body.data;
+        const old = previous ? previous.data : {};
+        incoming.habitLog = mergeMax(mergeMax(history, old.habitLog), incoming.habitLog);
+        const brainHistory = JSON.parse((await env.DAYFORGE.get(`bhist:${id}`)) || "{}");
+        incoming.brainLog = mergeMax(mergeMax(brainHistory, old.brainLog), incoming.brainLog);
+        incoming.drillBests = mergeMax(old.drillBests, incoming.drillBests);
+        incoming.drillRounds = Math.max(Number(old.drillRounds) || 0, Number(incoming.drillRounds) || 0);
+
+        // One snapshot of the previous copy per day, kept for 30 days.
+        if (previous) {
+          const day = new Date(previous.updatedAt || updatedAt).toISOString().slice(0, 10);
+          const snapKey = `snap:${id}:${day}`;
+          if (!(await env.DAYFORGE.get(snapKey))) await env.DAYFORGE.put(snapKey, previousRaw, { expirationTtl: 30 * 24 * 60 * 60 });
+        }
+        // The histories only grow, so cap them: a client cannot keep adding made-up days until a value is too big to store.
+        const habitHistory = JSON.stringify(incoming.habitLog);
+        const brainHistoryJson = JSON.stringify(incoming.brainLog);
+        if (habitHistory.length > MAX_HISTORY_BYTES || brainHistoryJson.length > MAX_HISTORY_BYTES) {
+          throw new HttpError(413, "Your history is too large to sync.");
+        }
+        await env.DAYFORGE.put(`hist:${id}`, habitHistory);
+        await env.DAYFORGE.put(`bhist:${id}`, brainHistoryJson);
+        await env.DAYFORGE.put(`data:${id}`, JSON.stringify({ data: incoming, updatedAt }));
         return json({ updatedAt });
       }
 
@@ -1021,6 +1081,9 @@ export default {
         if (pair) await cleanupPair(env, pair);
         await env.DAYFORGE.delete(`pair:user:${id}`);
         await env.DAYFORGE.delete(`data:${id}`);
+        await env.DAYFORGE.delete(`hist:${id}`);
+        await env.DAYFORGE.delete(`bhist:${id}`);
+        await deleteByPrefix(env, `snap:${id}:`);
         await env.DAYFORGE.delete(`user:profile:${id}`);
         // The account record and this session go last: if anything above failed, both are still there and
         // the deletion can be retried. The deleted marker keeps every session dead either way.

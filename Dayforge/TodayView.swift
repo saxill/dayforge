@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct TodayView: View {
+    /// Stops the page scrolling while a habit row is being swiped sideways.
+    @ObservedObject private var swipeLock = SwipeScrollLock.shared
     @EnvironmentObject private var app: AppState
     var goToFocus: () -> Void
     var goToProfile: () -> Void = {}
@@ -33,7 +35,13 @@ struct TodayView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 32)
             }
+            .refreshable {
+                app.drainPending()
+                await app.refreshNews(force: true)
+                UINotificationFeedbackGenerator().notificationOccurred(app.newsState == .failed ? .error : .success)
+            }
             .scrollIndicators(.hidden)
+            .scrollDisabled(swipeLock.active)
             .onAppear { scrollToTapped(proxy) }
             .onChange(of: app.scrollToSection) { _, _ in scrollToTapped(proxy) }
         }
@@ -52,16 +60,19 @@ struct TodayView: View {
             AddExpenseSheet()
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+                .themedSheet()
         }
         .sheet(isPresented: $showBrainTraining) {
             BrainTrainingSheet()
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+                .themedSheet()
         }
         .sheet(isPresented: $showPairing) {
             PairingSheet()
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+                .themedSheet()
         }
         .sheet(isPresented: $showCustomize) {
             CustomizeTodaySheet()
@@ -71,6 +82,7 @@ struct TodayView: View {
         .sheet(item: $selectedArticle) { article in
             ArticleDetailSheet(article: article)
                 .presentationDragIndicator(.visible)
+                .themedSheet()
         }
     }
 
@@ -120,6 +132,8 @@ struct TodayView: View {
                     NewsCard(article: featured) { selectedArticle = featured }
                 }
             }
+        case .streak:
+            StreakCard()
         }
     }
 

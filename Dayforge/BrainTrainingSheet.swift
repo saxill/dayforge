@@ -144,7 +144,7 @@ struct DrillHomeView: View {
                     } label: {
                         Text("\(value)")
                             .font(Theme.number(20))
-                            .foregroundStyle(level == value ? .white : Theme.ink)
+                            .foregroundStyle(level == value ? Theme.onInk : Theme.ink)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
                             .background(level == value ? Theme.ink : Theme.ink.opacity(0.07),

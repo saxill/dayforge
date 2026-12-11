@@ -13,8 +13,10 @@ struct PulseArtifact: View {
 
     var body: some View {
         ZStack {
+            // Always a dark card so the white text reads on every theme, tinted by the theme's colour.
+            Color(white: 0.07).ignoresSafeArea()
             LinearGradient(
-                colors: [Theme.ink, Theme.deep, Theme.moss],
+                colors: [Theme.deep.opacity(0.35), Theme.moss.opacity(0.55)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
