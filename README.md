@@ -36,31 +36,31 @@ Habits, focus time, spending, brain training, a reading shelf, and private motiv
 
 ## Features
 
-- **Today**: a daily Pulse score, habit checklist with streaks, wake-up alarm, spending log, brain-training drills, and a daily brief.
+- **Today**: a daily Pulse score, a habit checklist with streaks and countable habits (like 8 glasses of water), a habit history with completion rates, a habit streak heatmap, wake-up alarm, spending log, brain-training drills, and a daily brief.
 - **Focus**: configurable timer with stats; Live Activity on iOS, ongoing timer state on Android.
-- **Discover**: AI Brief feed and a Manga Shelf with reader and source links.
-- **Profile**: theme, customizable Today cards, email auth, cloud sync.
+- **Discover**: AI Brief feed (live stories with AI summaries and full article text on iOS) and a Manga Shelf with reader and source links.
+- **Profile**: 14 themes and a profile photo on iOS, customizable and reorderable Today cards, email auth, cloud sync, and account deletion that asks for your password.
 - **Team pairing**: share an aggregate motivation score with a partner. Habit names, expenses, alarms, and notes never leave your device.
-- **Widgets**: WidgetKit on iOS, App Widget on Android.
+- **Widgets**: 14 WidgetKit widgets on iOS, including lock-screen versions of several. There is no Android widget yet.
 
 | Area | iOS | Android |
 | --- | --- | --- |
-| Today dashboard | Pulse, habits, alarm, spending, brief, brain training | Pulse, habits, alarm, spending, brief, brain training |
+| Today dashboard | Pulse, habits (counters, history, streak heatmap), alarm, spending, brief, brain training | Pulse, habits with streaks, alarm, spending, brief, brain training |
 | Focus | Configurable timer, stats, Live Activity | Configurable timer, stats, ongoing timer state |
-| Discover | AI Brief, Manga Shelf, reader/source links | AI Brief, Manga Shelf, progress/source links |
-| Profile | Theme, Today cards, auth, sync, team pairing | Theme, Today cards, auth, sync, team pairing |
-| Widgets | WidgetKit | Android App Widget |
+| Discover | Live AI Brief with full article text, Manga Shelf, reader/source links | AI Brief (built-in sample stories), Manga Shelf, progress/source links |
+| Profile | 14 themes, profile photo, reorderable Today cards, auth, sync, team pairing | 3 themes, show/hide Today cards, auth, sync, team pairing |
+| Widgets | WidgetKit (14 widgets, lock-screen versions) | None yet |
 
 The Android client is a platform-native implementation rather than a source translation. It substitutes an ongoing timer state for iOS Live Activities and uses the Android Sharesheet and notifications instead of Apple-specific integrations.
 
 ## Widgets
 
-Dayforge ships these iOS widgets. All of them follow the app theme (Paper, Midnight, Mono and the rest).
+Dayforge ships these iOS widgets. All of them follow the app theme (Moss, Midnight, Mono, Snow and the rest). The Spending (and Daily budget), Habits, Water tracking and Word clock widgets also come as Lock Screen widgets.
 
 | Widget | What it does |
 | --- | --- |
 | Spending | This month against your budget, with quick add |
-| Daily budget | What is left to spend today, as a dot-matrix number |
+| Daily budget | What is left to spend today, as a dot-matrix number (the small Spending widget, and on the Lock Screen) |
 | Focus | Current focus timer and session status |
 | Habits | Tick habits and count water or other countable habits, right from the Home Screen |
 | Water tracking | Glasses today as a dotted grid, tap to add |
@@ -70,7 +70,9 @@ Dayforge ships these iOS widgets. All of them follow the app theme (Paper, Midni
 | Battery hearts | Battery level as 25 dotted hearts |
 | Word clock | The time spelled out in lit letters |
 | Dayforge pulse | Your 0 to 100 day score as a ring with a dotted number |
-| Brain training | Your best drill score as one big dotted number |
+| Brain training | Your Daily drill status, streak and best Sprint and Marathon scores |
+| Brain training (score) | Your best drill score as one big dotted number |
+| Habit streak | Habits finished per day as a heatmap, from your real history only |
 | Manga watch list | The series you imported, with the latest chapter of each |
 
 The dot-matrix widget style and several of the widget ideas were taken from the Nothing Playground community apps at <https://playground.nothing.tech/apps>. The widgets here are our own SwiftUI implementations, not copies of those apps' code.
@@ -93,13 +95,13 @@ Dayforge/           SwiftUI iOS app
 Shared/             Code shared by the app and widgets
 DayforgeWidgets/    WidgetKit extension
 android/            Jetpack Compose Android app
-worker/             Cloudflare Worker: sync and pairing API
+worker/             Cloudflare Worker: sync, pairing, live news and AI brief API
 dist/               Prebuilt debug builds and screenshots
 ```
 
 ## Download
 
-Prebuilt debug builds are in [`dist/`](dist/):
+Prebuilt debug builds are in [`dist/`](dist/). They and the screenshots above were made before habit history, the heatmap, the new widgets and the extra themes, so build from source for the current app.
 
 - [`Dayforge-ios-debug.ipa`](dist/Dayforge-ios-debug.ipa)
 - [`Dayforge-android-debug.apk`](dist/Dayforge-android-debug.apk)
