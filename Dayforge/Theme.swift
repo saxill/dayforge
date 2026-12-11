@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreImage.CIFilterBuiltins
 import UIKit
 
 /// Dayforge design system: warm off-white paper, deep charcoal ink and four muted accents.
@@ -252,21 +253,101 @@ extension View {
         modifier(DayCardStyle(padding: padding))
     }
 
-    /// Keeps scrolled content from running under the clock and battery: a paper-coloured band
-    /// behind the status bar that fades into the page. Apply it to a tab's ScrollView.
+    /// Keeps scrolled content readable under the clock and battery: whatever scrolls up there is blurred, fading out
+    /// into the sharp page below. Apply it to a tab's ScrollView.
     func statusBarScrim() -> some View {
-        safeAreaInset(edge: .top, spacing: 0) {
-            Color.clear
-                .frame(height: 0)
-                .background {
-                    LinearGradient(stops: [.init(color: Theme.background, location: 0),
-                                           .init(color: Theme.background, location: 0.75),
-                                           .init(color: Theme.background.opacity(0), location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
-                        .padding(.bottom, -18)
-                        .ignoresSafeArea(edges: .top)
-                        .allowsHitTesting(false)
-                }
+        modifier(StatusBarBlur())
+    }
+}
+
+/// A blur (not a solid colour) behind the status bar. It only shows once content has scrolled under it, so at the
+/// top of the page nothing is blurred.
+private struct StatusBarBlur: ViewModifier {
+    @State private var scrolled = false
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(ScrolledWatcher(scrolled: $scrolled))
+            .safeAreaInset(edge: .top, spacing: 0) {
+                Color.clear
+                    .frame(height: 0)
+                    .background {
+                        VariableBlur(radius: 14)
+                            .padding(.bottom, -28)
+                            .ignoresSafeArea(edges: .top)
+                            .opacity(scrolled ? 1 : 0)
+                            .animation(.easeOut(duration: 0.2), value: scrolled)
+                            .allowsHitTesting(false)
+                    }
+            }
+    }
+}
+
+/// A blur that is strongest at the top and fades to none at the bottom, with no tint, so content under it looks out
+/// of focus but keeps its own colours. It switches the blur filter of a `UIVisualEffectView` for a variable one,
+/// which iOS does not offer as public API, so if the filter is ever missing it draws nothing instead.
+private struct VariableBlur: UIViewRepresentable {
+    var radius: CGFloat
+
+    func makeUIView(context: Context) -> VariableBlurView { VariableBlurView(radius: radius) }
+    func updateUIView(_ view: VariableBlurView, context: Context) {}
+}
+
+private final class VariableBlurView: UIVisualEffectView {
+    init(radius: CGFloat) {
+        super.init(effect: UIBlurEffect(style: .regular))
+        isUserInteractionEnabled = false
+        guard let filterClass = NSClassFromString("CAFilter") as? NSObject.Type,
+              let filter = filterClass.perform(NSSelectorFromString("filterWithType:"), with: "variableBlur")?
+                  .takeUnretainedValue() as? NSObject,
+              let backdrop = subviews.first?.layer,
+              let mask = Self.fadeMask() else {
+            effect = nil
+            return
+        }
+        filter.setValue(radius, forKey: "inputRadius")
+        filter.setValue(mask, forKey: "inputMaskImage")
+        filter.setValue(true, forKey: "inputNormalizeEdges")
+        backdrop.filters = [filter]
+        // The other layers are what adds the colour; without them it is only the blur.
+        for layer in subviews.dropFirst() { layer.alpha = 0 }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard let window, let backdrop = subviews.first?.layer else { return }
+        backdrop.setValue(window.traitCollection.displayScale, forKey: "scale")
+    }
+
+    /// Opaque at the top, clear at the bottom.
+    private static func fadeMask() -> CGImage? {
+        let gradient = CIFilter.linearGradient()
+        gradient.color0 = CIColor.black
+        gradient.color1 = CIColor.clear
+        gradient.point0 = CGPoint(x: 0, y: 100)
+        gradient.point1 = CGPoint(x: 0, y: 0)
+        guard let image = gradient.outputImage else { return nil }
+        return CIContext().createCGImage(image, from: CGRect(x: 0, y: 0, width: 100, height: 100))
+    }
+}
+
+/// Reports whether the scroll view has moved off the top. Before iOS 18 there is no way to read that, so the
+/// blur stays on.
+private struct ScrolledWatcher: ViewModifier {
+    @Binding var scrolled: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content.onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > 2
+            } action: { _, isScrolled in
+                scrolled = isScrolled
+            }
+        } else {
+            content.onAppear { scrolled = true }
         }
     }
 }

@@ -12,6 +12,13 @@ struct DiscoverView: View {
     @State private var segment: Segment = .ai
     @State private var selectedArticle: AIArticle?
     @State private var selectedManga: Manga?
+    /// The story rows show as bones while the news loads, then hand off to the real rows, like a Suspense fallback.
+    @State private var bones = false
+    @State private var pulled = false
+    /// How far the page is pulled down past the top. The heading, tabs and status line hold still against it,
+    /// so the pull opens a gap above the stories, where the spinner shows.
+    @State private var pull: CGFloat = 0
+    private var pinned: CGFloat { segment == .ai ? -pull : 0 }
 
     var body: some View {
         ScrollView {
@@ -28,9 +35,11 @@ struct DiscoverView: View {
                 .padding(.top, 8)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
+                .offset(y: pinned)
 
                 ThemeSegmented(selection: $segment, options: Segment.allCases.map { ($0, $0.rawValue) })
                     .accessibilityLabel("Discover section")
+                    .offset(y: pinned)
 
                 switch segment {
                 case .ai: aiBrief
@@ -41,19 +50,28 @@ struct DiscoverView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
             .animation(.snappy, value: segment)
+            .animation(.snappy, value: app.newsState == .loading)
         }
         .scrollIndicators(.hidden)
-        .refreshable {
-            // The system spinner stays until this finishes, so it always matches the real fetch.
+        .pullToRefresh(pull: $pull) {
+            pulled = true
+            bones = true
             await app.refreshNews(force: true)
-            if app.newsState == .failed {
-                UINotificationFeedbackGenerator().notificationOccurred(.error)
-            } else {
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
-            }
+            UINotificationFeedbackGenerator().notificationOccurred(app.newsState == .failed ? .error : .success)
         }
         .statusBarScrim()
         .background(Theme.background.ignoresSafeArea())
+        .onAppear { bones = app.newsState == .loading && app.articles.first?.isLive != true }
+        .onChange(of: app.newsState) { _, state in
+            if state == .loading {
+                // A pull, or the first live fetch while sample stories show.
+                if pulled || app.articles.first?.isLive != true { bones = true }
+            } else {
+                // The new rows were built as bones in this same update; clearing it now lifts them top to bottom.
+                bones = false
+                pulled = false
+            }
+        }
         .sheet(item: $selectedArticle) { article in
             ArticleDetailSheet(article: article)
                 .presentationDragIndicator(.visible)
@@ -83,15 +101,8 @@ struct DiscoverView: View {
             .dayCard()
         } else {
             VStack(spacing: 14) {
-                if app.newsState == .loading {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small).tint(Theme.ink)
-                        Text("Refreshing the news…")
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .foregroundStyle(Theme.ink)
-                    }
-                    .transition(.opacity)
-                } else if app.newsState == .failed {
+                Group {
+                if app.newsState == .failed {
                     Label("Couldn't refresh the news. Showing the last brief.\(app.newsError.map { " (\($0))" } ?? "")", systemImage: "wifi.slash")
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.inkSoft)
@@ -111,20 +122,42 @@ struct DiscoverView: View {
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.inkSoft)
                 }
-                ForEach(app.articles) { article in
+                // The loader sits under the status line, above the stories, which move down to make room.
+                if app.newsState == .loading {
+                    ProgressView()
+                        .tint(Theme.ink)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                        .transition(.opacity.combined(with: .scale(scale: 0.6)))
+                        .accessibilityLabel("Refreshing the news")
+                }
+                }
+                .offset(y: pinned)
+                VStack(spacing: 14) {
+                ForEach(Array(app.articles.enumerated()), id: \.element.id) { index, article in
                     Button {
                         selectedArticle = article
                     } label: {
                         ArticleRow(article: article)
-                            // SwiftPieces "Skeleton Loader": the sample rows turn into bones while the first live fetch runs.
-                            .skeleton(isLoading: app.newsState == .loading && app.articles.first?.isLive != true)
+                            // SwiftPieces "Skeleton Loader": the rows turn into bones while the news loads, then the
+                            // bones lift and the real rows surface one after another.
+                            .skeleton(isLoading: bones, staggerIndex: index)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(article.title). \(article.tag). \(article.minutes) minute read.")
                     .accessibilityHint(article.hasInAppBrief ? "Opens the in-app brief" : "Opens the article and can generate an in-app brief")
                 }
+                }
+                // The spinner opens up in the gap the pull makes between the status line and the stories.
+                .overlay(alignment: .top) {
+                    if segment == .ai, app.newsState != .loading, pull > 8 {
+                        ProgressView()
+                            .tint(Theme.ink)
+                            .offset(y: -pull / 2 - 10)
+                            .opacity(min(1, pull / 50))
+                    }
+                }
             }
-
         }
     }
 }
@@ -184,5 +217,47 @@ struct ArticleRow: View {
                 .foregroundStyle(Theme.inkSoft)
         }
         .dayCard(padding: 14)
+    }
+}
+
+/// Pull down past the top to refresh, without the system spinner above the page: the progress shows in the page
+/// itself ("Refreshing the news…" under the tabs). The system's `refreshable` always draws its spinner, so this
+/// watches the pull itself. Before iOS 18 that can't be read, so it falls back to `refreshable`.
+private struct PullToRefresh: ViewModifier {
+    @Binding var pull: CGFloat
+    let action: () async -> Void
+    @State private var pulledFarEnough = false
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content
+                .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                    max(0, -(geometry.contentOffset.y + geometry.contentInsets.top)).rounded()
+                } action: { _, distance in
+                    pull = distance
+                }
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    geometry.contentOffset.y + geometry.contentInsets.top < -80
+                } action: { _, farEnough in
+                    if farEnough && !pulledFarEnough { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+                    pulledFarEnough = farEnough
+                }
+                .onScrollPhaseChange { old, new in
+                    // Letting go while past the line starts the refresh.
+                    if old == .interacting, new != .interacting, pulledFarEnough {
+                        pulledFarEnough = false
+                        Task { await action() }
+                    }
+                }
+        } else {
+            content.refreshable { await action() }
+        }
+    }
+}
+
+private extension View {
+    func pullToRefresh(pull: Binding<CGFloat>, _ action: @escaping () async -> Void) -> some View {
+        modifier(PullToRefresh(pull: pull, action: action))
     }
 }
