@@ -203,14 +203,15 @@ private struct HabitEditorSheet: View {
                     .disabled(!canSave)
 
                     if !isNew {
-                        Button(role: .destructive) {
+                        // Hold to delete: a tap can't remove a habit and its history by accident.
+                        HoldToConfirm("Hold to delete habit", systemImage: "trash", duration: 1.2, committedTitle: "Deleted") {
                             onDelete(original.id)
-                            dismiss()
-                        } label: {
-                            Label("Delete habit", systemImage: "trash")
-                                .frame(maxWidth: .infinity)
+                            // Let the check land before the sheet goes.
+                            Task {
+                                try? await Task.sleep(nanoseconds: 900_000_000)
+                                dismiss()
+                            }
                         }
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
                     }
                 }
                 .padding(20)

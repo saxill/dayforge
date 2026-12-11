@@ -4,36 +4,17 @@ struct AddExpenseSheet: View {
     @EnvironmentObject private var app: AppState
     @Environment(\.dismiss) private var dismiss
 
-    @State private var amountText = ""
+    @State private var amount: Decimal = 0
     @State private var category: ExpenseCategory = .food
     @State private var note = ""
-    @State private var showedValidation = false
-    @FocusState private var amountFocused: Bool
+    @State private var amountFocused = false
 
     private let noteLimit = 80
 
-    private var trimmedAmount: String {
-        amountText.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
+    private var amountValue: Double { NSDecimalNumber(decimal: amount).doubleValue }
 
-    private var parsedAmount: Double? {
-        let cleaned = trimmedAmount.replacingOccurrences(of: ",", with: ".")
-        guard !cleaned.isEmpty, let value = Double(cleaned), value.isFinite else { return nil }
-        return value
-    }
-
-    /// Nil when the input is valid (or still untouched).
-    private var validationMessage: String? {
-        if trimmedAmount.isEmpty {
-            return showedValidation ? "Enter an amount." : nil
-        }
-        guard let value = parsedAmount else { return "That doesn't look like a number." }
-        if value <= 0 { return "Amount must be greater than 0." }
-        if value > 1_000_000 { return "That is above the 1,000,000 limit." }
-        return nil
-    }
-
-    private var canSave: Bool { parsedAmount != nil && validationMessage == nil }
+    /// The field refuses anything over its limit, so only an empty amount is left to catch.
+    private var canSave: Bool { amount > 0 }
 
     var body: some View {
         NavigationStack {
@@ -67,36 +48,10 @@ struct AddExpenseSheet: View {
     }
 
     private var amountField: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Amount")
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .foregroundStyle(Theme.inkSoft)
-
-            HStack {
-                Text(Locale.current.currencySymbol ?? "$")
-                    .font(Theme.number(30))
-                    .foregroundStyle(Theme.inkSoft)
-                TextField("0.00", text: $amountText)
-                    .font(Theme.number(34))
-                    .keyboardType(.decimalPad)
-                    .focused($amountFocused)
-                    .onChange(of: amountText) { _, _ in showedValidation = true }
-                    .accessibilityLabel("Expense amount")
-            }
-            .padding(16)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(validationMessage == nil ? Theme.hairline : Theme.clay, lineWidth: validationMessage == nil ? 1 : 2)
-            )
-
-            if let message = validationMessage {
-                Label(message, systemImage: "exclamationmark.circle.fill")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.clay)
-                    .accessibilityLabel("Error: \(message)")
-            }
-        }
+        AmountField("Amount", value: $amount, limit: 1_000_000, size: .hero, isFocused: $amountFocused,
+                    style: .init(amount: Theme.ink, secondaryLabel: Theme.inkSoft, caret: Theme.clay))
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel("Expense amount")
     }
 
     private var categoryPicker: some View {
@@ -156,9 +111,8 @@ struct AddExpenseSheet: View {
     }
 
     private func save() {
-        showedValidation = true
-        guard let value = parsedAmount, validationMessage == nil else { return }
-        app.addExpense(amount: value, category: category, note: note)
+        guard canSave else { return }
+        app.addExpense(amount: amountValue, category: category, note: note)
         dismiss()
     }
 }

@@ -5,35 +5,19 @@ struct BudgetSheet: View {
     var onSave: (Double) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var amountText: String
-    @State private var showedValidation = false
-    @FocusState private var amountFocused: Bool
+    @State private var amount: Decimal
+    @State private var amountFocused = false
 
     init(currentBudget: Double, onSave: @escaping (Double) -> Void) {
         self.currentBudget = currentBudget
         self.onSave = onSave
-        _amountText = State(initialValue: String(format: "%.2f", currentBudget))
+        _amount = State(initialValue: Decimal(string: String(format: "%.2f", currentBudget)) ?? 0)
     }
 
-    private var trimmedAmount: String {
-        amountText.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
+    private var amountValue: Double { NSDecimalNumber(decimal: amount).doubleValue }
 
-    private var parsedAmount: Double? {
-        let cleaned = trimmedAmount.replacingOccurrences(of: ",", with: ".")
-        guard !cleaned.isEmpty, let value = Double(cleaned), value.isFinite else { return nil }
-        return value
-    }
-
-    private var validationMessage: String? {
-        if trimmedAmount.isEmpty { return showedValidation ? "Enter a monthly budget." : nil }
-        guard let value = parsedAmount else { return "That doesn't look like a number." }
-        if value <= 0 { return "Budget must be greater than 0." }
-        if value > 1_000_000 { return "Budget must be at or below 1,000,000." }
-        return nil
-    }
-
-    private var canSave: Bool { parsedAmount != nil && validationMessage == nil }
+    /// The field refuses anything over its limit, so only an empty amount is left to catch.
+    private var canSave: Bool { amount > 0 }
 
     var body: some View {
         NavigationStack {
@@ -73,39 +57,15 @@ struct BudgetSheet: View {
     }
 
     private var amountField: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Amount")
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .foregroundStyle(Theme.inkSoft)
-
-            HStack {
-                Text(Locale.current.currencySymbol ?? "$")
-                    .font(Theme.number(30))
-                    .foregroundStyle(Theme.inkSoft)
-                TextField("600.00", text: $amountText)
-                    .font(Theme.number(34))
-                    .keyboardType(.decimalPad)
-                    .focused($amountFocused)
-                    .onChange(of: amountText) { _, _ in showedValidation = true }
-                    .accessibilityLabel("Monthly budget")
-            }
-            .padding(16)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(validationMessage == nil ? Theme.hairline : Theme.clay,
-                                                                                        lineWidth: validationMessage == nil ? 1 : 2))
-
-            if let validationMessage {
-                Label(validationMessage, systemImage: "exclamationmark.circle.fill")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Theme.clay)
-            }
-        }
+        AmountField("Amount", value: $amount, limit: 1_000_000, size: .hero, isFocused: $amountFocused,
+                    style: .init(amount: Theme.ink, secondaryLabel: Theme.inkSoft, caret: Theme.clay))
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel("Monthly budget")
     }
 
     private func save() {
-        showedValidation = true
-        guard let value = parsedAmount, validationMessage == nil else { return }
-        onSave(value)
+        guard canSave else { return }
+        onSave(amountValue)
         dismiss()
     }
 }

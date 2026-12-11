@@ -5,10 +5,9 @@ struct FocusView: View {
     @ObservedObject var timer: FocusTimer
     @State private var showBrain = false
     @State private var showDurationSettings = false
-
-    private var ringTint: Color {
-        timer.phase == .finished ? Theme.moss : Theme.blue
-    }
+    /// The dial's own length while it is being set. The new length is saved once the knob has settled, not on every step.
+    @State private var dialSeconds = 25 * 60
+    @State private var commitDial: Task<Void, Never>?
 
     var body: some View {
         ScrollView {
@@ -75,72 +74,100 @@ struct FocusView: View {
 
     private var timerCard: some View {
         VStack(spacing: 18) {
-            ZStack {
-                ProgressRing(progress: timer.progress, lineWidth: 18, tint: ringTint)
-                VStack(spacing: 6) {
-                    if timer.phase == .finished {
-                        Image(systemName: "checkmark.seal.fill")
-                            .font(.system(size: 34))
-                            .foregroundStyle(Theme.moss)
-                            .transition(.scale.combined(with: .opacity))
-                    }
-                    Text(timer.clockText)
-                        .font(.system(size: 58, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(Theme.ink)
-                        .contentTransition(.numericText(countsDown: true))
-                    Text(timer.statusText)
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundStyle(timer.phase == .finished ? Theme.moss : Theme.inkSoft)
-                }
-            }
-            .frame(width: 270, height: 270)
-            .animation(.snappy, value: timer.phase)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Focus timer")
-            .accessibilityValue("\(timer.remaining / 60) minutes \(timer.remaining % 60) seconds left. \(timer.statusText)")
+            durationDial
+                .frame(width: 270, height: 270)
         }
         .frame(maxWidth: .infinity)
         .dayCard(padding: 24)
     }
 
-    private var controls: some View {
-        HStack(spacing: 12) {
-            if timer.phase == .running {
-                Button {
-                    timer.pause()
-                } label: {
-                    Label("Pause", systemImage: "pause.fill")
-                }
-                .buttonStyle(FilledButtonStyle(tint: Theme.yellow, foreground: Theme.ink))
-                .accessibilityHint("Pauses the countdown")
-            } else {
-                Button {
-                    timer.start()
-                } label: {
-                    Label(startTitle, systemImage: "play.fill")
-                }
-                .buttonStyle(FilledButtonStyle(tint: Theme.blue))
-                .accessibilityHint("Starts the \(app.focusDurationMinutes) minute countdown")
+    /// The dial is the timer face in every state. Idle, drag the knob round the ring to set the session length, 5
+    /// minutes a click, up to two hours. Once it is running, paused or done it shows the time left on the same
+    /// ring. It only displays: the countdown itself still runs on the Focus timer, so the Live Activity, widgets
+    /// and the Start, Pause and Reset buttons are unchanged and there is just one clock.
+    private var durationDial: some View {
+        let seconds = Binding<Int>(
+            get: { timer.phase == .idle ? dialSeconds : timer.remaining },
+            set: { if timer.phase == .idle { dialSeconds = $0 } }
+        )
+        return TimerDial(seconds: seconds, isRunning: .constant(false), step: 300, maxSeconds: 120 * 60, warningAt: 0,
+                         lineWidth: 18, caption: timer.phase == .idle ? "Drag to set the time" : timer.statusText,
+                         style: .init(fill: timer.phase == .finished ? Theme.moss : Theme.blue,
+                                      knob: Theme.ink, text: Theme.ink, secondaryText: Theme.inkSoft))
+            // Only settable while idle; otherwise a touch on the ring does nothing.
+            .allowsHitTesting(timer.phase == .idle)
+            .onAppear { dialSeconds = timer.totalSeconds }
+            .onChange(of: timer.totalSeconds) { _, new in
+                if timer.phase == .idle, new != dialSeconds { dialSeconds = new }
             }
+            .onChange(of: dialSeconds) { _, new in
+                commitDial?.cancel()
+                commitDial = Task {
+                    try? await Task.sleep(nanoseconds: 350_000_000)
+                    guard !Task.isCancelled, new != timer.totalSeconds else { return }
+                    _ = app.setFocusDuration(minutes: max(5, new / 60))
+                }
+            }
+    }
 
-            Button {
-                timer.reset()
-            } label: {
-                Label("Reset", systemImage: "arrow.counterclockwise")
+    /// Saves a length that was dialled a moment ago and not yet saved, so Start never runs the old one.
+    private func saveDialNow() {
+        commitDial?.cancel()
+        guard timer.phase == .idle, dialSeconds != timer.totalSeconds else { return }
+        _ = app.setFocusDuration(minutes: max(5, dialSeconds / 60))
+    }
+
+    /// One control for every state, so it changes in place instead of swapping between different buttons:
+    /// Start, then Pause, then Resume with End beside it (SwiftPieces "Split Button"). A finished session shows
+    /// Go again with Reset beside it.
+    private var controls: some View {
+        SplitButton(isPaused: splitBinding, style: splitStyle) {
+            timer.reset()
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityHint(controlHint)
+    }
+
+    /// True while the side button is out: paused (End) or finished (Reset). The main button's tap does whatever the
+    /// phase needs, so the binding only reports state.
+    private var splitBinding: Binding<Bool> {
+        Binding(
+            get: { timer.phase == .paused || timer.phase == .finished },
+            set: { _ in
+                switch timer.phase {
+                case .idle:
+                    saveDialNow()
+                    timer.start()
+                case .running:
+                    timer.pause()
+                case .paused, .finished:
+                    timer.start()
+                }
             }
-            .buttonStyle(SoftButtonStyle(tint: Theme.ink))
-            .disabled(timer.phase == .idle)
-            .opacity(timer.phase == .idle ? 0.45 : 1)
-            .accessibilityHint("Sets the timer back to \(app.focusDurationMinutes) minutes")
+        )
+    }
+
+    private var splitStyle: SplitButtonStyle {
+        switch timer.phase {
+        case .idle:
+            return .init(pause: "Start", pauseImage: "play.fill", label: Theme.ink, action: Theme.clay, ink: .white)
+        case .running:
+            return .init(pause: "Pause", pauseImage: "pause.fill", label: Theme.ink, action: Theme.clay, ink: .white)
+        case .paused:
+            return .init(resume: "Resume", finish: "End", resumeImage: "play.fill", finishImage: "stop.fill",
+                         label: Theme.ink, action: Theme.clay, ink: .white)
+        case .finished:
+            return .init(resume: "Go again", finish: "Reset", resumeImage: "play.fill", finishImage: "arrow.counterclockwise",
+                         label: Theme.ink, action: Theme.clay, ink: .white)
         }
     }
 
-    private var startTitle: String {
+    private var controlHint: String {
         switch timer.phase {
-        case .idle: return "Start"
-        case .paused: return "Resume"
-        case .finished: return "Go again"
-        case .running: return "Start"
+        case .idle: return "Starts the \(app.focusDurationMinutes) minute countdown"
+        case .running: return "Pauses the countdown"
+        case .paused: return "Resumes the countdown"
+        case .finished: return "Starts another session"
         }
     }
 
