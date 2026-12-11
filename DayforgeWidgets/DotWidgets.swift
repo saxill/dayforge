@@ -364,9 +364,12 @@ struct WaterTrackingView: View {
 
     var body: some View {
         if let habit {
-            let dots = min(12, max(2, habit.target))
-            let rows = (dots + 1) / 2
-            let filled = min(dots, Int((Double(habit.count) / Double(habit.target) * Double(dots)).rounded(.down)))
+            // One dot for every unit of the goal, so the dots fill exactly as the count does. Only a huge goal is
+            // shrunk to `CountDots.maxDots` and filled in proportion.
+            let dots = max(1, min(CountDots.maxDots, habit.target))
+            let filled = habit.target <= CountDots.maxDots
+                ? min(dots, habit.count)
+                : min(dots, Int((Double(habit.count) / Double(max(habit.target, 1)) * Double(dots)).rounded(.down)))
             let lit = palette.lightColor
             HStack(alignment: .center, spacing: 6) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -384,23 +387,10 @@ struct WaterTrackingView: View {
                             .padding(.top, 2)
                     }
                 }
-                Spacer(minLength: 0)
-                VStack(spacing: 7) {
-                    ForEach(0..<rows, id: \.self) { row in
-                        HStack(spacing: 7) {
-                            ForEach(0..<2, id: \.self) { column in
-                                let index = row * 2 + column
-                                if index < dots {
-                                    Circle()
-                                        .fill(index < filled || habit.isDone ? lit : Color.white.opacity(0.2))
-                                        .frame(width: 13, height: 13)
-                                } else {
-                                    Color.clear.frame(width: 13, height: 13)
-                                }
-                            }
-                        }
-                    }
-                }
+                .layoutPriority(1)
+                CountDots(total: dots, filled: filled, isDone: habit.isDone, lit: lit)
+                    // Room for the minus button above the dots.
+                    .padding(.top, 20)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay { Button(intent: AddHabitCountIntent(habitID: habit.id, delta: 1)) { Color.clear }.buttonStyle(.plain) }
@@ -421,6 +411,57 @@ struct WaterTrackingView: View {
                     .foregroundStyle(.white.opacity(0.7))
             }
         }
+    }
+}
+
+/// One dot per unit of a goal, packed into whatever room there is: two columns while they fit at full size, then
+/// more columns and smaller dots, so a goal of 9 and a goal of 40 both show every dot.
+struct CountDots: View {
+    /// Beyond this many units the dots stop being one each (they would be too small to tell apart).
+    static let maxDots = 60
+    private static let fullSize: CGFloat = 13
+
+    let total: Int
+    let filled: Int
+    let isDone: Bool
+    let lit: Color
+
+    var body: some View {
+        GeometryReader { proxy in
+            let layout = Self.layout(total: total, in: proxy.size)
+            let rows = (total + layout.columns - 1) / layout.columns
+            VStack(alignment: .trailing, spacing: layout.size * 0.5) {
+                ForEach(0..<rows, id: \.self) { row in
+                    HStack(spacing: layout.size * 0.5) {
+                        ForEach(0..<layout.columns, id: \.self) { column in
+                            let index = row * layout.columns + column
+                            if index < total {
+                                Circle()
+                                    .fill(index < filled || isDone ? lit : Color.white.opacity(0.2))
+                                    .frame(width: layout.size, height: layout.size)
+                            } else {
+                                Color.clear.frame(width: layout.size, height: layout.size)
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .trailing)
+        }
+    }
+
+    /// The fewest columns, starting at two, whose dots fit at full size; if none do, the columns that give the
+    /// biggest dots. The gap between dots is half a dot.
+    static func layout(total: Int, in size: CGSize) -> (columns: Int, size: CGFloat) {
+        guard total > 0, size.width > 0, size.height > 0 else { return (2, fullSize) }
+        var best = (columns: 2, size: CGFloat(0))
+        for columns in 2...max(2, total) {
+            let rows = (total + columns - 1) / columns
+            let fit = min(size.width / (1.5 * CGFloat(columns) - 0.5), size.height / (1.5 * CGFloat(rows) - 0.5))
+            if fit >= fullSize { return (columns, fullSize) }
+            if fit > best.size { best = (columns, fit) }
+        }
+        return best
     }
 }
 
