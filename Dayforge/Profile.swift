@@ -57,16 +57,22 @@ struct Profile: Codable, Equatable {
     /// Profile photo (a small JPEG), synced with the account.
     var avatarData: Data?
     var hiddenSections: Set<TodaySection> = []
-    /// The order of the cards on Today. Sections missing from a saved order (added later) go at the end.
+    /// The order of the cards on Today. Sections missing from a saved order (added later) slot in by their default place.
     var sectionOrder: [TodaySection] = TodaySection.allCases
 
     func shows(_ section: TodaySection) -> Bool { !hiddenSections.contains(section) }
 
-    /// Every section exactly once, in the saved order.
+    /// Every section exactly once, in the saved order. A section the save has never seen (added by a later build)
+    /// goes after the section that precedes it in the default order, not at the very bottom where it would be missed.
     var orderedSections: [TodaySection] {
         var seen = Set<TodaySection>()
-        let saved = sectionOrder.filter { seen.insert($0).inserted }
-        return saved + TodaySection.allCases.filter { !seen.contains($0) }
+        var result = sectionOrder.filter { seen.insert($0).inserted }
+        for (index, section) in TodaySection.allCases.enumerated() where !seen.contains(section) {
+            let earlier = TodaySection.allCases[..<index].last { result.contains($0) }
+            let position = earlier.flatMap { result.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
+            result.insert(section, at: position)
+        }
+        return result
     }
 
     init() {}

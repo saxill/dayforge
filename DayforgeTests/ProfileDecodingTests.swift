@@ -26,6 +26,13 @@ final class ProfileDecodingTests: XCTestCase {
         XCTAssertEqual(Array(profile.orderedSections.prefix(2)), [.news, .pulse])
     }
 
+    func testANewCardSlotsInAfterTheOneBeforeItNotAtTheBottom() throws {
+        // A save from before the streak card existed: the streak card belongs right after the pulse card.
+        let profile = try decode(#"{"sectionOrder":["pulse","partner","shortcuts","habits","alarm","spending","brain","news"]}"#)
+        XCTAssertEqual(profile.orderedSections.prefix(3), [.pulse, .streak, .partner])
+        XCTAssertEqual(profile.orderedSections.count, TodaySection.allCases.count)
+    }
+
     func testAWrongTypedFieldOnlyLosesThatField() throws {
         let profile = try decode(#"{"name":"Sahil","theme":5,"avatarData":"%%%"}"#)
         XCTAssertEqual(profile.name, "Sahil")
